@@ -2206,572 +2206,264 @@ async function exportPDF() {
   try {
     const { jsPDF } = window.jspdf;
     const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+
     const pw = 210, ph = 297;
-    const ml = 18, mr = 18, mt = 20;
-    const cw = pw - ml - mr;
+    const ml = 18, mt = 20, mb = 24; // top/bottom margins
+    const cw = pw - ml * 2;
+    const maxY = ph - mb; // absolute last safe y for text baseline
     let y = mt;
     let pageNum = 1;
 
-    const colors = {
-      bg: [10, 10, 15],
-      surface: [17, 17, 24],
-      surface2: [26, 26, 38],
-      text: [240, 240, 248],
-      muted: [160, 160, 180],
-      accent1: [255, 45, 85],
-      accent2: [255, 107, 0],
-      accent3: [255, 214, 10],
-      accent4: [48, 209, 88],
-      accent5: [10, 132, 255],
-      accent6: [94, 92, 230],
-      accent7: [191, 90, 242],
+    const C = {
+      bg:  [10,10,15], surface: [25,25,38], muted: [140,140,165],
+      text: [235,235,248],
+      r: [[255,45,85],[255,107,0],[255,214,10],[48,209,88],[10,132,255],[94,92,230],[191,90,242]]
     };
 
-    const rainbow = [colors.accent1, colors.accent2, colors.accent3, colors.accent4, colors.accent5, colors.accent6, colors.accent7];
+    // ── Core primitives ────────────────────────────────────
+    function bgFill() {
+      doc.setFillColor(...C.bg);
+      doc.rect(0, 0, pw, ph, 'F');
+      // rainbow top strip
+      C.r.forEach((c,i) => {
+        doc.setFillColor(...c);
+        doc.rect(i*(pw/7), 0, pw/7+0.5, 2.5, 'F');
+      });
+      // footer line
+      doc.setDrawColor(...C.muted);
+      doc.setLineWidth(0.2);
+      doc.line(ml, ph-mb+4, pw-ml, ph-mb+4);
+    }
 
     function newPage() {
       doc.addPage();
       pageNum++;
       y = mt;
-      // Fill black background on every page
-      doc.setFillColor(...colors.bg);
-      doc.rect(0, 0, pw, ph, 'F');
-      // Draw rainbow top bar
-      const segW = pw / 7;
-      rainbow.forEach((c, i) => {
-        doc.setFillColor(...c);
-        doc.rect(i * segW, 0, segW + 0.5, 2, 'F');
-      });
+      bgFill();
     }
 
-    // Bottom margin — leave space for footer
-    const bottomY = ph - 16;
-
-    function checkY(needed = 10) {
-      if (y + needed > bottomY) newPage();
-    }
-
-    // Accurate line height: jsPDF uses 1pt ≈ 0.3528mm; we add 20% leading
-    function lineH(size) { return size * 0.3528 * 1.35; }
-
-    function drawRainbowBar(yPos, h = 1) {
-      const segW = cw / 7;
-      rainbow.forEach((c, i) => {
-        doc.setFillColor(...c);
-        doc.rect(ml + i * segW, yPos, segW + 0.1, h, 'F');
-      });
-    }
-
-    // Write wrapped text, page-breaking line by line. Returns total height used.
-    function writeText(text, x, yPos, opts = {}) {
-      const { size = 10, color = colors.text, bold = false, maxWidth = cw } = opts;
+    // The ONE function all text goes through — guaranteed safe
+    function tx(text, x, size, color, bold, maxW) {
       doc.setFontSize(size);
       doc.setFont('helvetica', bold ? 'bold' : 'normal');
       doc.setTextColor(...color);
-      const lines = doc.splitTextToSize(String(text || ''), maxWidth);
-      const lh = lineH(size);
-      let totalH = 0;
+      const lh = size * 0.4;
+      const lines = doc.splitTextToSize(String(text || '(none)'), maxW || cw);
       lines.forEach(line => {
-        if (yPos + lh > bottomY) {
-          newPage();
-          yPos = y;
-        }
-        doc.text(line, x, yPos);
-        yPos += lh;
-        totalH += lh;
+        if (y + lh > maxY) newPage();
+        doc.text(line, x, y);
+        y += lh;
       });
-      y = yPos;
-      return totalH;
     }
 
-    function sectionHeader(title, num, accentColor) {
-      checkY(28);
-      doc.setFontSize(36);
-      doc.setFont('helvetica', 'bold');
-      doc.setTextColor(...accentColor.map(v => Math.min(255, v + 30)));
-      doc.text(num, ml, y + 10);
-      doc.setFontSize(16);
-      doc.setFont('helvetica', 'bold');
-      doc.setTextColor(...accentColor);
-      doc.text(title, ml + 18, y + 10);
-      y += 14;
-      doc.setDrawColor(...accentColor);
-      doc.setLineWidth(0.8);
-      doc.line(ml, y, ml + cw, y);
-      y += 7;
+    function gap(mm) { y += mm; if (y > maxY) newPage(); }
+
+    function rule(color) {
+      if (y + 2 > maxY) newPage();
+      doc.setDrawColor(...color);
+      doc.setLineWidth(0.5);
+      doc.line(ml, y, pw-ml, y);
+      gap(4);
     }
 
-    // Draw a labelled text block that page-breaks safely line by line.
-    // Header pill + description + per-person response cards.
-    function questionBlock(qTitle, qDesc, responses, accentColor) {
-      checkY(22);
-      // Title pill
-      doc.setFillColor(accentColor[0], accentColor[1], accentColor[2]);
-      doc.setDrawColor(...accentColor);
-      doc.setLineWidth(0.4);
-      doc.roundedRect(ml, y, cw, 7, 1.5, 1.5, 'S');
-      doc.setFontSize(9);
-      doc.setFont('helvetica', 'bold');
-      doc.setTextColor(...accentColor);
-      doc.text(qTitle, ml + 3, y + 4.8);
-      y += 9;
+    function sectionHead(num, title, color) {
+      if (y + 16 > maxY) newPage();
+      doc.setFontSize(28); doc.setFont('helvetica','bold');
+      doc.setTextColor(...color.map(v=>Math.min(255,v+60)));
+      doc.text(num, ml, y+9);
+      doc.setFontSize(14); doc.setFont('helvetica','bold');
+      doc.setTextColor(...color);
+      doc.text(title, ml+16, y+9);
+      y += 11;
+      rule(color);
+    }
 
-      // Description — line by line with page breaks
-      doc.setFontSize(8);
-      doc.setFont('helvetica', 'normal');
-      doc.setTextColor(...colors.muted);
-      const descLines = doc.splitTextToSize(String(qDesc || ''), cw);
-      const descLh = lineH(8);
-      descLines.forEach(line => {
-        checkY(descLh + 1);
-        doc.text(line, ml, y);
-        y += descLh;
-      });
-      y += 4;
-
-      // Responses
+    function qBlock(title, desc, responses, color) {
+      if (y + 10 > maxY) newPage();
+      // title bar
+      doc.setFillColor(color[0],color[1],color[2]);
+      doc.setTextColor(...C.bg);
+      const barH = 6.5;
+      if (y + barH > maxY) newPage();
+      doc.roundedRect(ml, y-4.5, cw, barH, 1.5, 1.5, 'F');
+      doc.setFontSize(8.5); doc.setFont('helvetica','bold');
+      doc.text(title, ml+3, y);
+      y += 3;
+      gap(2);
+      // description
+      tx(desc, ml+2, 7.5, C.muted, false, cw-2);
+      gap(3);
+      // responses
       const entries = Object.entries(responses);
       if (entries.length === 0) {
-        checkY(8);
-        doc.setFontSize(8);
-        doc.setFont('helvetica', 'italic');
-        doc.setTextColor(...colors.muted);
-        doc.text('No responses yet.', ml + 4, y);
-        y += 8;
+        tx('No responses yet.', ml+4, 7.5, C.muted, false, cw-4);
       } else {
         entries.forEach(([name, text]) => {
-          const respLines = doc.splitTextToSize(String(text || ''), cw - 8);
-          const respLh = lineH(8.5);
-          const nameLh = lineH(7);
-          // Estimate total card height, but we'll draw header then flow text
-          const headerH = 6;
-          const neededH = headerH + nameLh + respLines.length * respLh + 4;
-          // If the whole card fits, draw it as a block; otherwise split across pages
-          if (y + neededH <= bottomY) {
-            const cardH = neededH;
-            doc.setFillColor(...colors.surface2);
-            doc.roundedRect(ml, y, cw, cardH, 1.5, 1.5, 'F');
-            doc.setDrawColor(...accentColor);
-            doc.setLineWidth(0.3);
-            doc.line(ml + 1.5, y + 2, ml + 1.5, y + cardH - 2);
-            doc.setFontSize(7);
-            doc.setFont('helvetica', 'bold');
-            doc.setTextColor(...accentColor);
-            doc.text(name.toUpperCase(), ml + 5, y + nameLh + 1);
-            doc.setFontSize(8.5);
-            doc.setFont('helvetica', 'normal');
-            doc.setTextColor(...colors.text);
-            let ty = y + nameLh + 1 + respLh;
-            respLines.forEach(line => { doc.text(line, ml + 5, ty); ty += respLh; });
-            y += cardH + 3;
-          } else {
-            // Draw name header then flow text line by line with page breaks
-            checkY(nameLh + respLh + 4);
-            doc.setFillColor(...colors.surface2);
-            doc.roundedRect(ml, y, cw, nameLh + 3, 1.5, 1.5, 'F');
-            doc.setDrawColor(...accentColor);
-            doc.setLineWidth(0.3);
-            doc.setFontSize(7);
-            doc.setFont('helvetica', 'bold');
-            doc.setTextColor(...accentColor);
-            doc.text(name.toUpperCase(), ml + 5, y + nameLh);
-            y += nameLh + 4;
-            doc.setFontSize(8.5);
-            doc.setFont('helvetica', 'normal');
-            doc.setTextColor(...colors.text);
-            respLines.forEach(line => {
-              checkY(respLh + 1);
-              doc.text(line, ml + 5, y);
-              y += respLh;
-            });
-            y += 4;
-          }
+          if (y + 5 > maxY) newPage();
+          // accent line
+          doc.setFillColor(...color);
+          doc.rect(ml, y-3, 1.5, 3, 'F');
+          tx(name.toUpperCase(), ml+5, 7, color, true, cw-6);
+          tx(text, ml+5, 8, C.text, false, cw-6);
+          gap(3);
         });
       }
-      y += 5;
+      gap(5);
     }
 
-    // ── Cover page ──
-    doc.setFillColor(...colors.bg);
-    doc.rect(0, 0, pw, ph, 'F');
-    drawRainbowBar(0, 3);
+    // ── Page 1: Cover ──────────────────────────────────────
+    bgFill();
+    doc.setFontSize(64); doc.setFont('helvetica','bold');
+    doc.setTextColor(...C.text);
+    doc.text('REALITY', pw/2, 95, {align:'center'});
+    doc.setFontSize(11); doc.setFont('helvetica','normal');
+    doc.setTextColor(...C.muted);
+    doc.text('Collaborative Artwork Development', pw/2, 110, {align:'center'});
+    doc.text(`Group ${currentGroup}`, pw/2, 119, {align:'center'});
+    doc.text(`Exported: ${new Date().toLocaleDateString('en-US',{year:'numeric',month:'long',day:'numeric'})}`, pw/2, 128, {align:'center'});
 
-    doc.setFontSize(72);
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(...colors.text);
-    doc.text('REALITY', pw / 2, 90, { align: 'center' });
-
-    doc.setFontSize(11);
-    doc.setFont('helvetica', 'normal');
-    doc.setTextColor(...colors.muted);
-    doc.text('Collaborative Artwork Development', pw / 2, 105, { align: 'center' });
-    doc.text(`Group ${currentGroup}`, pw / 2, 113, { align: 'center' });
-    doc.text(`Exported: ${new Date().toLocaleDateString('en-US', { year:'numeric', month:'long', day:'numeric' })}`, pw / 2, 121, { align: 'center' });
-
-    drawRainbowBar(ph - 3, 3);
-
-    // ── Section 1: Sketches ──
+    // ── Section 01: Sketches ───────────────────────────────
     newPage();
-    sectionHeader('SKETCH IDEAS', '01', colors.accent1);
-
+    sectionHead('01','SKETCH IDEAS', C.r[0]);
     const sketches = groupData.sketches || [];
-    if (sketches.length === 0) {
-      writeText('No sketches uploaded yet.', ml, y, { color: colors.muted });
-      y += 4;
+    if (!sketches.length) {
+      tx('No sketches uploaded yet.', ml, 9, C.muted);
     } else {
-      for (let i = 0; i < sketches.length; i++) {
+      for (let i=0; i<sketches.length; i++) {
         const sk = sketches[i];
-        checkY(20);
-        // Sketch header bar
-        doc.setFillColor(...colors.surface);
-        doc.roundedRect(ml, y, cw, 8, 1.5, 1.5, 'F');
-        doc.setFontSize(11);
-        doc.setFont('helvetica', 'bold');
-        doc.setTextColor(...colors.accent5);
-        doc.text(`SKETCH ${String(i+1).padStart(2,'0')}`, ml + 3, y + 5.5);
-        doc.setFontSize(8);
-        doc.setFont('helvetica', 'normal');
-        doc.setTextColor(...colors.muted);
-        doc.text(`by ${sk.uploader}`, ml + cw - 3, y + 5.5, { align: 'right' });
-        y += 10;
-
-        // Image
+        if (y + 12 > maxY) newPage();
+        tx(`SKETCH ${String(i+1).padStart(2,'0')} — by ${sk.uploader}`, ml, 10, C.r[4], true);
+        // image
         try {
           const imgData = `data:image/jpeg;base64,${sk.base64}`;
-          const tmpImg = new Image();
-          await new Promise(res => { tmpImg.onload = res; tmpImg.onerror = res; tmpImg.src = imgData; });
-          const aspect = tmpImg.naturalWidth / tmpImg.naturalHeight;
-          const imgW = Math.min(cw, 100);
-          const imgH = imgW / aspect;
-          checkY(imgH + 5);
-          doc.addImage(imgData, 'JPEG', ml + (cw - imgW) / 2, y, imgW, imgH);
-          y += imgH + 5;
-        } catch(e) { /* skip */ }
-
-        // Description
-        if (sk.description) {
-          checkY(8);
-          doc.setFontSize(8.5);
-          doc.setFont('helvetica', 'normal');
-          doc.setTextColor(...colors.text);
-          const dLines = doc.splitTextToSize(sk.description, cw);
-          const dLh = lineH(8.5);
-          dLines.forEach(line => { checkY(dLh + 1); doc.text(line, ml, y); y += dLh; });
-          y += 3;
+          const tmp = new Image();
+          await new Promise(r => { tmp.onload=r; tmp.onerror=r; tmp.src=imgData; });
+          const aspect = tmp.naturalWidth / tmp.naturalHeight;
+          const iw = Math.min(cw, 90), ih = iw/aspect;
+          if (y+ih > maxY) newPage();
+          doc.addImage(imgData,'JPEG', ml+(cw-iw)/2, y, iw, ih);
+          y += ih+3;
+        } catch(e) {}
+        if (sk.description) { gap(1); tx(sk.description, ml, 8.5, C.text, false, cw); }
+        if (sk.likes && sk.likes.length) {
+          gap(2);
+          tx('WHAT PEOPLE LOVED:', ml, 7, C.r[2], true);
+          sk.likes.forEach(l => tx(`• ${l.text}  — ${l.author}`, ml+3, 8, C.muted, false, cw-3));
         }
-
-        // Likes
-        if (sk.likes && sk.likes.length > 0) {
-          checkY(8);
-          doc.setFontSize(7);
-          doc.setFont('helvetica', 'bold');
-          doc.setTextColor(...colors.accent3);
-          doc.text('WHAT PEOPLE LOVED:', ml, y);
-          y += lineH(7) + 1;
-          const liLh = lineH(8);
-          sk.likes.forEach(l => {
-            const txt = `• ${l.text}  — ${l.author}`;
-            const liLines = doc.splitTextToSize(txt, cw - 4);
-            liLines.forEach(line => {
-              checkY(liLh + 1);
-              doc.setFontSize(8);
-              doc.setFont('helvetica', 'normal');
-              doc.setTextColor(...colors.muted);
-              doc.text(line, ml + 3, y);
-              y += liLh;
-            });
-          });
-          y += 2;
-        }
-
-        // Divider
-        checkY(6);
-        doc.setDrawColor(40, 40, 60);
-        doc.setLineWidth(0.3);
-        doc.line(ml, y + 2, ml + cw, y + 2);
-        y += 8;
+        gap(6);
+        if (y+1 < maxY) { doc.setDrawColor(40,40,60); doc.setLineWidth(0.3); doc.line(ml,y,pw-ml,y); gap(4); }
       }
     }
 
-    // ── Section 2: What We Love ──
+    // ── Section 02: What We Love ──────────────────────────
     newPage();
-    sectionHeader('WHAT WE LOVE', '02', colors.accent3);
-
-    const withLikes = sketches.filter(sk => sk.likes && sk.likes.length > 0);
-    if (withLikes.length === 0) {
-      writeText('No likes recorded yet.', ml, y, { color: colors.muted });
+    sectionHead('02','WHAT WE LOVE', C.r[2]);
+    const withLikes = sketches.filter(s => s.likes && s.likes.length);
+    if (!withLikes.length) {
+      tx('No likes recorded yet.', ml, 9, C.muted);
     } else {
-      withLikes.forEach((sk, i) => {
+      withLikes.forEach((sk,i) => {
         const idx = sketches.indexOf(sk);
-        const sideColor = rainbow[i % 7];
-
-        // Title — always keep title + at least one line together
-        checkY(lineH(10) + lineH(8.5) + 4);
-        let accentStartY = y;
-        let accentPage = pageNum;
-
-        doc.setFontSize(10);
-        doc.setFont('helvetica', 'bold');
-        doc.setTextColor(...colors.text);
-        doc.text(`SKETCH ${String(idx+1).padStart(2,'0')} — ${sk.uploader}`, ml + 6, y + lineH(10));
-        y += lineH(10) + 3;
-
-        // Description
-        if (sk.description) {
-          const dLines = doc.splitTextToSize(sk.description, cw - 10);
-          const dLh = lineH(8);
-          dLines.forEach(line => {
-            if (y + dLh > bottomY) {
-              // Close accent bar on current page before breaking
-              if (pageNum === accentPage) {
-                doc.setFillColor(...sideColor);
-                doc.rect(ml, accentStartY - 1, 2, y - accentStartY + 1, 'F');
-              }
-              newPage();
-              accentStartY = y;
-              accentPage = pageNum;
-            }
-            doc.setFontSize(8); doc.setFont('helvetica', 'normal'); doc.setTextColor(...colors.muted);
-            doc.text(line, ml + 6, y);
-            y += dLh;
-          });
-          y += 2;
-        }
-
-        // Likes
-        const liLh = lineH(8.5);
-        sk.likes.forEach(l => {
-          const liLines = doc.splitTextToSize(`• ${l.text}  — ${l.author}`, cw - 10);
-          liLines.forEach(line => {
-            if (y + liLh > bottomY) {
-              if (pageNum === accentPage) {
-                doc.setFillColor(...sideColor);
-                doc.rect(ml, accentStartY - 1, 2, y - accentStartY + 1, 'F');
-              }
-              newPage();
-              accentStartY = y;
-              accentPage = pageNum;
-            }
-            doc.setFontSize(8.5); doc.setFont('helvetica', 'normal'); doc.setTextColor(...colors.text);
-            doc.text(line, ml + 6, y);
-            y += liLh;
-          });
-        });
-        y += 6;
-
-        // Draw final accent bar segment on current page
-        doc.setFillColor(...sideColor);
-        doc.rect(ml, accentStartY - 1, 2, y - accentStartY - 4, 'F');
+        const col = C.r[i%7];
+        if (y+8 > maxY) newPage();
+        doc.setFillColor(...col); doc.rect(ml, y-5, 2, 5, 'F');
+        tx(`SKETCH ${String(idx+1).padStart(2,'0')} — ${sk.uploader}`, ml+5, 10, C.text, true);
+        if (sk.description) tx(sk.description, ml+5, 8, C.muted, false, cw-5);
+        sk.likes.forEach(l => tx(`• ${l.text}  — ${l.author}`, ml+5, 8.5, C.text, false, cw-5));
+        gap(6);
       });
     }
 
-    // ── Section 3: Combining Ideas ──
+    // ── Section 03: Combining Ideas ───────────────────────
     newPage();
-    sectionHeader('COMBINING IDEAS', '03', colors.accent5);
-
+    sectionHead('03','COMBINING IDEAS', C.r[4]);
     const cr = groupData.combineResponses || {};
-    COMBINE_QUESTIONS.forEach((item, qi) => {
-      questionBlock(item.q, item.desc, cr[item.id] || {}, rainbow[qi % 7]);
-    });
+    COMBINE_QUESTIONS.forEach((item,qi) => qBlock(item.q, item.desc, cr[item.id]||{}, C.r[qi%7]));
 
-    // ── Section 4: Final Concept ──
+    // ── Section 04: Final Concept ─────────────────────────
     newPage();
-    sectionHeader('FINAL CONCEPT', '04', colors.accent7);
-
+    sectionHead('04','FINAL CONCEPT', C.r[6]);
     const fr = groupData.finalResponses || {};
-    FINAL_QUESTIONS.forEach((item, qi) => {
-      questionBlock(item.q, item.desc, fr[item.id] || {}, rainbow[qi % 7]);
-    });
+    FINAL_QUESTIONS.forEach((item,qi) => qBlock(item.q, item.desc, fr[item.id]||{}, C.r[qi%7]));
 
-    // ── Section 5: Final Synthesis ──
+    // ── Section 05: Final Synthesis ───────────────────────
     newPage();
-    sectionHeader('FINAL SYNTHESIS', '05', colors.accent3);
-
-    const synthData = groupData.synthesisByUser || {};
-    const synthEntries = Object.entries(synthData);
-    if (synthEntries.length === 0) {
-      writeText('No syntheses written yet.', ml, y, { color: colors.muted });
+    sectionHead('05','FINAL SYNTHESIS', C.r[2]);
+    const synth = groupData.synthesisByUser || {};
+    const synthEntries = Object.entries(synth);
+    if (!synthEntries.length) {
+      tx('No syntheses written yet.', ml, 9, C.muted);
     } else {
       synthEntries.forEach(([name, text]) => {
-        const synthLines = doc.splitTextToSize(String(text || ''), cw - 8);
-        const synthLh = lineH(9);
-        const nameLh = lineH(13);
-        const labelLh = lineH(7);
-        // Header block (name + label)
-        checkY(nameLh + labelLh + 4);
-        drawRainbowBar(y, 1.5);
-        y += 3;
-        doc.setFontSize(13);
-        doc.setFont('helvetica', 'bold');
-        doc.setTextColor(...colors.accent3);
-        doc.text(name, ml + 4, y + nameLh);
-        y += nameLh + 2;
-        doc.setFontSize(7);
-        doc.setFont('helvetica', 'normal');
-        doc.setTextColor(...colors.muted);
-        doc.text('FINAL SYNTHESIS', ml + 4, y);
-        y += labelLh + 3;
-        // Text body — line by line
-        doc.setFontSize(9);
-        doc.setFont('helvetica', 'normal');
-        doc.setTextColor(...colors.text);
-        synthLines.forEach(line => {
-          checkY(synthLh + 1);
-          doc.text(line, ml + 4, y);
-          y += synthLh;
-        });
-        y += 8;
-        doc.setDrawColor(40, 40, 60);
-        doc.setLineWidth(0.3);
-        checkY(4);
-        doc.line(ml, y, ml + cw, y);
-        y += 6;
+        if (y+8 > maxY) newPage();
+        doc.setFillColor(...C.r[2]);
+        doc.rect(ml, y-4, cw, 0.5, 'F');
+        gap(2);
+        tx(name, ml, 12, C.r[2], true);
+        tx('FINAL SYNTHESIS', ml, 7, C.muted, false);
+        gap(2);
+        tx(text, ml, 8.5, C.text, false);
+        gap(6);
       });
     }
 
-    // ── Section 6: Final Outcome ──
+    // ── Section 06: Final Outcome ─────────────────────────
     newPage();
-    sectionHeader('FINAL OUTCOME', '06', colors.accent4);
-
+    sectionHead('06','FINAL OUTCOME', C.r[3]);
     const outcome = groupData.outcome || {};
 
-    // Banner
-    checkY(18);
-    doc.setFillColor(10, 40, 20);
-    doc.roundedRect(ml, y, cw, 16, 2, 2, 'F');
-    doc.setDrawColor(...colors.accent4);
-    doc.setLineWidth(0.5);
-    doc.roundedRect(ml, y, cw, 16, 2, 2, 'S');
-    doc.setFontSize(9);
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(...colors.accent4);
-    doc.text('GROUP COLLABORATIVE DECISIONS', pw / 2, y + 7, { align: 'center' });
-    doc.setFontSize(7.5);
-    doc.setFont('helvetica', 'normal');
-    doc.setTextColor(...colors.muted);
-    doc.text('Decisions made together through group discussion', pw / 2, y + 13, { align: 'center' });
-    y += 20;
+    if (y+16 > maxY) newPage();
+    doc.setFillColor(15,45,25);
+    doc.roundedRect(ml, y-5, cw, 14, 2, 2, 'F');
+    doc.setFontSize(9); doc.setFont('helvetica','bold');
+    doc.setTextColor(...C.r[3]);
+    doc.text('GROUP COLLABORATIVE DECISIONS', pw/2, y+2, {align:'center'});
+    doc.setFontSize(7.5); doc.setFont('helvetica','normal');
+    doc.setTextColor(...C.muted);
+    doc.text('Decisions made together through group discussion', pw/2, y+7, {align:'center'});
+    y += 10;
+    gap(4);
 
-    OUTCOME_FIELDS.forEach((f, fi) => {
+    OUTCOME_FIELDS.forEach((f,fi) => {
       const data = outcome[f.id] || {};
-      const accentColor = rainbow[fi % 7];
-
-      // Field header pill — check THEN draw (pill height=7, gap below=3, min text=1 line)
-      checkY(20);
-      doc.setFillColor(...colors.surface);
-      doc.roundedRect(ml, y, cw, 7, 1.5, 1.5, 'F');
-      doc.setDrawColor(...accentColor);
-      doc.setLineWidth(0.4);
-      doc.roundedRect(ml, y, cw, 7, 1.5, 1.5, 'S');
-      doc.setFontSize(9);
-      doc.setFont('helvetica', 'bold');
-      doc.setTextColor(...accentColor);
-      doc.text(f.title, ml + 3, y + 4.8);
-      if (data.editedBy) {
-        doc.setFontSize(6.5);
-        doc.setFont('helvetica', 'normal');
-        doc.setTextColor(...colors.muted);
-        doc.text(`edited by ${data.editedBy}`, ml + cw - 3, y + 4.8, { align: 'right' });
-      }
-      y += 10;
-
-      if (data.text) {
-        const fieldLines = doc.splitTextToSize(data.text, cw - 8);
-        const fieldLh = lineH(8.5);
-        doc.setFontSize(8.5);
-        doc.setFont('helvetica', 'normal');
-        doc.setTextColor(...colors.text);
-        // Draw each line with page-break safety; track start per page for the accent bar
-        let barStartY = y;
-        let lastPage = pageNum;
-        fieldLines.forEach(line => {
-          if (y + fieldLh > bottomY) {
-            // Draw accent bar for lines so far before page break
-            doc.setFillColor(...accentColor);
-            doc.rect(ml, barStartY - 1, 2, y - barStartY + 1, 'F');
-            newPage();
-            barStartY = y;
-            lastPage = pageNum;
-          }
-          doc.setFontSize(8.5);
-          doc.setFont('helvetica', 'normal');
-          doc.setTextColor(...colors.text);
-          doc.text(line, ml + 6, y);
-          y += fieldLh;
-        });
-        // Draw accent bar for remaining lines
-        doc.setFillColor(...accentColor);
-        doc.rect(ml, barStartY - 1, 2, y - barStartY + 1, 'F');
-        y += 5;
-      } else {
-        checkY(8);
-        doc.setFontSize(8);
-        doc.setFont('helvetica', 'italic');
-        doc.setTextColor(...colors.muted);
-        doc.text('No decision recorded yet.', ml + 4, y);
-        y += 8;
-      }
-      y += 4;
+      const col = C.r[fi%7];
+      if (y+8 > maxY) newPage();
+      doc.setFillColor(...col);
+      doc.rect(ml, y-4, cw, 0.5, 'F');
+      gap(2);
+      tx(f.title, ml, 9, col, true);
+      if (data.editedBy) tx(`Last edited by: ${data.editedBy}`, ml, 7, C.muted);
+      gap(1);
+      tx(data.text || 'No decision recorded yet.', ml+3, 8.5, data.text ? C.text : C.muted, false, cw-3);
+      gap(5);
     });
 
-    // Agreement section
+    // Agreement
+    if (y+14 > maxY) newPage();
+    doc.setFillColor(15,45,25);
+    doc.roundedRect(ml, y-5, cw, 10, 2, 2, 'F');
+    doc.setFontSize(9); doc.setFont('helvetica','bold');
+    doc.setTextColor(...C.r[3]);
+    doc.text('GROUP AGREEMENT', ml+4, y+2);
+    y += 7;
+    gap(2);
+
     const agreed = outcome.agreed || {};
-    const agreedNames = Object.entries(agreed).filter(([,v]) => v).map(([n]) => n);
-
-    // Header box — fixed 10mm height, safe to draw after checkY
-    checkY(12);
-    doc.setFillColor(10, 40, 20);
-    doc.roundedRect(ml, y, cw, 10, 2, 2, 'F');
-    doc.setDrawColor(...colors.accent4);
-    doc.setLineWidth(0.5);
-    doc.roundedRect(ml, y, cw, 10, 2, 2, 'S');
-    doc.setFontSize(9);
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(...colors.accent4);
-    doc.text('GROUP AGREEMENT', ml + 4, y + 7);
-    y += 13;
-
-    if (agreedNames.length === 0) {
-      checkY(8);
-      doc.setFontSize(8);
-      doc.setFont('helvetica', 'italic');
-      doc.setTextColor(...colors.muted);
-      doc.text('No group members have agreed yet.', ml + 4, y);
-      y += 8;
+    const agreedNames = Object.entries(agreed).filter(([,v])=>v).map(([n])=>n);
+    if (!agreedNames.length) {
+      tx('No group members have agreed yet.', ml+4, 8, C.muted);
     } else {
-      // Draw chips — check page space before every chip
-      let cx = ml + 4;
-      const chipRowH = 9;
-      checkY(chipRowH);
-      agreedNames.forEach(name => {
-        doc.setFontSize(7);
-        const chipW = doc.getStringUnitWidth(`✓ ${name}`) * 7 / doc.internal.scaleFactor + 10;
-        // Wrap to next row if needed
-        if (cx + chipW > ml + cw - 4) {
-          cx = ml + 4;
-          y += chipRowH;
-          checkY(chipRowH);
-        }
-        doc.setFillColor(20, 60, 30);
-        doc.setDrawColor(...colors.accent4);
-        doc.setLineWidth(0.3);
-        doc.roundedRect(cx, y - 5.5, chipW, 7, 1.5, 1.5, 'FD');
-        doc.setFont('helvetica', 'bold');
-        doc.setTextColor(...colors.accent4);
-        doc.text(`✓ ${name}`, cx + 3, y);
-        cx += chipW + 4;
-      });
-      y += chipRowH;
+      agreedNames.forEach(name => tx(`✓ ${name}`, ml+4, 8.5, C.r[3], true));
     }
+    gap(4);
 
-    // ── Footer on all pages (page numbers) ──
-    const totalPages = doc.getNumberOfPages();
-    for (let p = 1; p <= totalPages; p++) {
+    // ── Footer on every page ───────────────────────────────
+    const total = doc.getNumberOfPages();
+    for (let p=1; p<=total; p++) {
       doc.setPage(p);
-      doc.setFontSize(7);
-      doc.setFont('helvetica', 'normal');
-      doc.setTextColor(...colors.muted);
-      doc.text(`REALITY — Group ${currentGroup}  ·  Page ${p} of ${totalPages}`, pw / 2, ph - 6, { align: 'center' });
+      doc.setFontSize(7); doc.setFont('helvetica','normal');
+      doc.setTextColor(...C.muted);
+      doc.text(`REALITY — Group ${currentGroup}  ·  Page ${p} of ${total}`, pw/2, ph-mb+10, {align:'center'});
     }
 
     doc.save(`REALITY_Group${currentGroup}_${new Date().toISOString().slice(0,10)}.pdf`);
@@ -2784,7 +2476,6 @@ async function exportPDF() {
     btn.textContent = '⬇ Export PDF';
   }
 }
-
 // ═══════════════════════════════════════════════════
 // ACTIONS
 // ═══════════════════════════════════════════════════
