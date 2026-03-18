@@ -2504,14 +2504,15 @@ async function exportPDF() {
       withLikes.forEach((sk, i) => {
         const idx = sketches.indexOf(sk);
         const sideColor = rainbow[i % 7];
-        checkY(16);
-        const startY = y;
 
-        // Title
+        // Title — always keep title + at least one line together
+        checkY(lineH(10) + lineH(8.5) + 4);
+        let accentStartY = y;
+        let accentPage = pageNum;
+
         doc.setFontSize(10);
         doc.setFont('helvetica', 'bold');
         doc.setTextColor(...colors.text);
-        checkY(lineH(10) + 2);
         doc.text(`SKETCH ${String(idx+1).padStart(2,'0')} — ${sk.uploader}`, ml + 6, y + lineH(10));
         y += lineH(10) + 3;
 
@@ -2519,7 +2520,21 @@ async function exportPDF() {
         if (sk.description) {
           const dLines = doc.splitTextToSize(sk.description, cw - 10);
           const dLh = lineH(8);
-          dLines.forEach(line => { checkY(dLh + 1); doc.setFontSize(8); doc.setFont('helvetica', 'normal'); doc.setTextColor(...colors.muted); doc.text(line, ml + 6, y); y += dLh; });
+          dLines.forEach(line => {
+            if (y + dLh > bottomY) {
+              // Close accent bar on current page before breaking
+              if (pageNum === accentPage) {
+                doc.setFillColor(...sideColor);
+                doc.rect(ml, accentStartY - 1, 2, y - accentStartY + 1, 'F');
+              }
+              newPage();
+              accentStartY = y;
+              accentPage = pageNum;
+            }
+            doc.setFontSize(8); doc.setFont('helvetica', 'normal'); doc.setTextColor(...colors.muted);
+            doc.text(line, ml + 6, y);
+            y += dLh;
+          });
           y += 2;
         }
 
@@ -2528,19 +2543,25 @@ async function exportPDF() {
         sk.likes.forEach(l => {
           const liLines = doc.splitTextToSize(`• ${l.text}  — ${l.author}`, cw - 10);
           liLines.forEach(line => {
-            checkY(liLh + 1);
-            doc.setFontSize(8.5);
-            doc.setFont('helvetica', 'normal');
-            doc.setTextColor(...colors.text);
+            if (y + liLh > bottomY) {
+              if (pageNum === accentPage) {
+                doc.setFillColor(...sideColor);
+                doc.rect(ml, accentStartY - 1, 2, y - accentStartY + 1, 'F');
+              }
+              newPage();
+              accentStartY = y;
+              accentPage = pageNum;
+            }
+            doc.setFontSize(8.5); doc.setFont('helvetica', 'normal'); doc.setTextColor(...colors.text);
             doc.text(line, ml + 6, y);
             y += liLh;
           });
         });
         y += 6;
 
-        // Draw left side accent (after we know full height)
+        // Draw final accent bar segment on current page
         doc.setFillColor(...sideColor);
-        doc.rect(ml, startY - 1, 2, y - startY, 'F');
+        doc.rect(ml, accentStartY - 1, 2, y - accentStartY - 4, 'F');
       });
     }
 
@@ -2635,8 +2656,8 @@ async function exportPDF() {
       const data = outcome[f.id] || {};
       const accentColor = rainbow[fi % 7];
 
-      // Field header pill
-      checkY(12);
+      // Field header pill — check THEN draw (pill height=7, gap below=3, min text=1 line)
+      checkY(20);
       doc.setFillColor(...colors.surface);
       doc.roundedRect(ml, y, cw, 7, 1.5, 1.5, 'F');
       doc.setDrawColor(...accentColor);
@@ -2657,20 +2678,31 @@ async function exportPDF() {
       if (data.text) {
         const fieldLines = doc.splitTextToSize(data.text, cw - 8);
         const fieldLh = lineH(8.5);
-        // Left accent bar start
-        const barStartY = y;
         doc.setFontSize(8.5);
         doc.setFont('helvetica', 'normal');
         doc.setTextColor(...colors.text);
+        // Draw each line with page-break safety; track start per page for the accent bar
+        let barStartY = y;
+        let lastPage = pageNum;
         fieldLines.forEach(line => {
-          checkY(fieldLh + 1);
+          if (y + fieldLh > bottomY) {
+            // Draw accent bar for lines so far before page break
+            doc.setFillColor(...accentColor);
+            doc.rect(ml, barStartY - 1, 2, y - barStartY + 1, 'F');
+            newPage();
+            barStartY = y;
+            lastPage = pageNum;
+          }
+          doc.setFontSize(8.5);
+          doc.setFont('helvetica', 'normal');
+          doc.setTextColor(...colors.text);
           doc.text(line, ml + 6, y);
           y += fieldLh;
         });
-        // Draw left accent after text is placed
+        // Draw accent bar for remaining lines
         doc.setFillColor(...accentColor);
-        doc.rect(ml, barStartY - 1, 2, y - barStartY + 2, 'F');
-        y += 4;
+        doc.rect(ml, barStartY - 1, 2, y - barStartY + 1, 'F');
+        y += 5;
       } else {
         checkY(8);
         doc.setFontSize(8);
@@ -2685,7 +2717,9 @@ async function exportPDF() {
     // Agreement section
     const agreed = outcome.agreed || {};
     const agreedNames = Object.entries(agreed).filter(([,v]) => v).map(([n]) => n);
-    checkY(18);
+
+    // Header box — fixed 10mm height, safe to draw after checkY
+    checkY(12);
     doc.setFillColor(10, 40, 20);
     doc.roundedRect(ml, y, cw, 10, 2, 2, 'F');
     doc.setDrawColor(...colors.accent4);
@@ -2695,7 +2729,7 @@ async function exportPDF() {
     doc.setFont('helvetica', 'bold');
     doc.setTextColor(...colors.accent4);
     doc.text('GROUP AGREEMENT', ml + 4, y + 7);
-    y += 14;
+    y += 13;
 
     if (agreedNames.length === 0) {
       checkY(8);
@@ -2705,25 +2739,29 @@ async function exportPDF() {
       doc.text('No group members have agreed yet.', ml + 4, y);
       y += 8;
     } else {
+      // Draw chips — check page space before every chip
       let cx = ml + 4;
+      const chipRowH = 9;
+      checkY(chipRowH);
       agreedNames.forEach(name => {
         doc.setFontSize(7);
-        const chipW = doc.getStringUnitWidth(`✓ ${name}`) * 7 / doc.internal.scaleFactor + 8;
+        const chipW = doc.getStringUnitWidth(`✓ ${name}`) * 7 / doc.internal.scaleFactor + 10;
+        // Wrap to next row if needed
         if (cx + chipW > ml + cw - 4) {
           cx = ml + 4;
-          checkY(9);
-          y += 9;
+          y += chipRowH;
+          checkY(chipRowH);
         }
         doc.setFillColor(20, 60, 30);
         doc.setDrawColor(...colors.accent4);
         doc.setLineWidth(0.3);
-        doc.roundedRect(cx, y - 5, chipW, 7, 1, 1, 'FD');
+        doc.roundedRect(cx, y - 5.5, chipW, 7, 1.5, 1.5, 'FD');
         doc.setFont('helvetica', 'bold');
         doc.setTextColor(...colors.accent4);
         doc.text(`✓ ${name}`, cx + 3, y);
-        cx += chipW + 3;
+        cx += chipW + 4;
       });
-      y += 8;
+      y += chipRowH;
     }
 
     // ── Footer on all pages (page numbers) ──
