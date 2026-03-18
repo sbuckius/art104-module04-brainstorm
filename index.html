@@ -1,0 +1,2935 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REALITY — Collaborative Art Tool</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@300;400;500;600&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<!-- Firebase -->
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+  import { getFirestore, doc, setDoc, getDoc, onSnapshot, updateDoc, arrayUnion, collection, query, where, getDocs } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+  // ── PASTE YOUR FIREBASE CONFIG BELOW ──
+  // Go to: https://console.firebase.google.com → New Project → Firestore Database → Project Settings → Your Apps → Add Web App
+  const firebaseConfig = {
+    apiKey: "AIzaSyCgfsj1NZ8kyOyCHjAXNdVoX3Ws5qn7YXU",
+    authDomain: "art104-module04-brainstorm.firebaseapp.com",
+    projectId: "art104-module04-brainstorm",
+    storageBucket: "art104-module04-brainstorm.firebasestorage.app",
+    messagingSenderId: "1027243397348",
+    appId: "1:1027243397348:web:ed31b53db69e66f03e9cf1",
+    measurementId: "G-1NVDMHL9TZ"
+  };
+  // ── END CONFIG ──
+
+  let app, db;
+  try {
+    app = initializeApp(firebaseConfig);
+    db = getFirestore(app);
+    window._db = db;
+    window._fbReady = true;
+    window._fbFunctions = { doc, setDoc, getDoc, onSnapshot, updateDoc, arrayUnion, collection, query, where, getDocs };
+    document.dispatchEvent(new Event('firebase-ready'));
+  } catch(e) {
+    window._fbReady = false;
+    document.dispatchEvent(new CustomEvent('firebase-error', { detail: e.message }));
+  }
+</script>
+
+<style>
+  :root {
+    --r1: #ff2d55;
+    --r2: #ff6b00;
+    --r3: #ffd60a;
+    --r4: #30d158;
+    --r5: #0a84ff;
+    --r6: #5e5ce6;
+    --r7: #bf5af2;
+    --bg: #0a0a0f;
+    --surface: #111118;
+    --surface2: #1a1a26;
+    --border: rgba(255,255,255,0.08);
+    --text: #f0f0f8;
+    --muted: rgba(240,240,248,0.45);
+    --font-head: 'Bebas Neue', sans-serif;
+    --font-body: 'DM Sans', sans-serif;
+    --font-mono: 'Space Mono', monospace;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-body);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Rainbow noise background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: 
+      radial-gradient(ellipse 80% 40% at 10% 10%, rgba(255,45,85,0.07) 0%, transparent 60%),
+      radial-gradient(ellipse 60% 60% at 90% 20%, rgba(94,92,230,0.08) 0%, transparent 60%),
+      radial-gradient(ellipse 70% 50% at 50% 90%, rgba(10,132,255,0.06) 0%, transparent 60%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .rainbow-bar {
+    height: 4px;
+    background: linear-gradient(90deg, var(--r1), var(--r2), var(--r3), var(--r4), var(--r5), var(--r6), var(--r7));
+    animation: shimmer 4s linear infinite;
+    background-size: 200% 100%;
+  }
+
+  @keyframes shimmer {
+    0% { background-position: 0% 50%; }
+    100% { background-position: 200% 50%; }
+  }
+
+  header {
+    position: relative;
+    z-index: 1;
+    padding: 3rem 2rem 2rem;
+    text-align: center;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .title-word {
+    display: block;
+    font-family: var(--font-head);
+    font-size: clamp(5rem, 15vw, 12rem);
+    letter-spacing: 0.05em;
+    line-height: 0.85;
+    background: linear-gradient(135deg, var(--r1) 0%, var(--r2) 15%, var(--r3) 30%, var(--r4) 50%, var(--r5) 65%, var(--r6) 80%, var(--r7) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    filter: drop-shadow(0 0 40px rgba(94,92,230,0.3));
+  }
+
+  .subtitle {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    letter-spacing: 0.3em;
+    color: var(--muted);
+    text-transform: uppercase;
+    margin-top: 0.75rem;
+  }
+
+  /* Setup Screen */
+  #setup-screen {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    background: var(--bg);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 2rem;
+    padding: 2rem;
+  }
+
+  #setup-screen .setup-title {
+    font-family: var(--font-head);
+    font-size: clamp(3rem, 8vw, 6rem);
+    background: linear-gradient(135deg, var(--r1), var(--r3), var(--r5), var(--r7));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    text-align: center;
+  }
+
+  .setup-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 2.5rem;
+    width: 100%;
+    max-width: 480px;
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+  }
+
+  .setup-card label {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--muted);
+    display: block;
+    margin-bottom: 0.5rem;
+  }
+
+  .setup-card input, .setup-card select {
+    width: 100%;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 0.85rem 1rem;
+    color: var(--text);
+    font-family: var(--font-body);
+    font-size: 1rem;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  .setup-card input:focus, .setup-card select:focus {
+    border-color: var(--r5);
+    box-shadow: 0 0 0 3px rgba(10,132,255,0.15);
+  }
+
+  .setup-card select option { background: #1a1a26; }
+
+  .group-grid {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 0.5rem;
+  }
+
+  .group-btn {
+    aspect-ratio: 1;
+    border: 2px solid transparent;
+    border-radius: 12px;
+    cursor: pointer;
+    font-family: var(--font-head);
+    font-size: 1.4rem;
+    color: white;
+    transition: all 0.2s;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .group-btn[data-g="1"] { background: rgba(255,45,85,0.15); border-color: var(--r1); }
+  .group-btn[data-g="2"] { background: rgba(255,107,0,0.15); border-color: var(--r2); }
+  .group-btn[data-g="3"] { background: rgba(255,214,10,0.15); border-color: var(--r3); color: var(--r3); }
+  .group-btn[data-g="4"] { background: rgba(48,209,88,0.15); border-color: var(--r4); color: var(--r4); }
+  .group-btn[data-g="5"] { background: rgba(10,132,255,0.15); border-color: var(--r5); }
+  .group-btn[data-g="6"] { background: rgba(94,92,230,0.15); border-color: var(--r6); }
+  .group-btn[data-g="7"] { background: rgba(191,90,242,0.15); border-color: var(--r7); color: var(--r7); }
+
+  .group-btn.selected { transform: scale(1.08); box-shadow: 0 0 20px currentColor; }
+
+  .btn-primary {
+    padding: 0.9rem 2rem;
+    border-radius: 12px;
+    border: none;
+    cursor: pointer;
+    font-family: var(--font-mono);
+    font-size: 0.85rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    background: linear-gradient(135deg, var(--r5), var(--r6));
+    color: white;
+    transition: all 0.2s;
+    width: 100%;
+  }
+
+  .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(10,132,255,0.35); }
+  .btn-primary:active { transform: translateY(0); }
+
+  /* Main layout */
+  #app {
+    display: none;
+    position: relative;
+    z-index: 1;
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 2rem;
+  }
+
+  .user-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 50px;
+    padding: 0.4rem 1rem 0.4rem 0.5rem;
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+  }
+
+  .user-badge .dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+  }
+
+  .top-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 3rem;
+    flex-wrap: wrap;
+    gap: 1rem;
+  }
+
+  .btn-ghost {
+    background: none;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--muted);
+    padding: 0.5rem 1rem;
+    cursor: pointer;
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    transition: all 0.2s;
+  }
+
+  .btn-ghost:hover { border-color: var(--r1); color: var(--r1); }
+
+  /* Sections */
+  .section-header {
+    display: flex;
+    align-items: baseline;
+    gap: 1rem;
+    margin-bottom: 2rem;
+    padding-bottom: 1rem;
+    border-bottom: 2px solid;
+  }
+
+  .section-num {
+    font-family: var(--font-head);
+    font-size: 5rem;
+    line-height: 1;
+    opacity: 0.15;
+  }
+
+  .section-title {
+    font-family: var(--font-head);
+    font-size: 2.5rem;
+    letter-spacing: 0.05em;
+  }
+
+  section { margin-bottom: 5rem; }
+
+  section:nth-child(1) .section-header { border-color: var(--r1); }
+  section:nth-child(1) .section-title { color: var(--r1); }
+  section:nth-child(1) .section-num { color: var(--r1); }
+
+  section:nth-child(2) .section-header { border-color: var(--r3); }
+  section:nth-child(2) .section-title { color: var(--r3); }
+  section:nth-child(2) .section-num { color: var(--r3); }
+
+  section:nth-child(3) .section-header { border-color: var(--r5); }
+  section:nth-child(3) .section-title { color: var(--r5); }
+  section:nth-child(3) .section-num { color: var(--r5); }
+
+  section:nth-child(4) .section-header { border-color: var(--r7); }
+  section:nth-child(4) .section-title { color: var(--r7); }
+  section:nth-child(4) .section-num { color: var(--r7); }
+
+  section:nth-child(5) .section-header { border-color: var(--r3); }
+  section:nth-child(5) .section-title { color: var(--r3); }
+  section:nth-child(5) .section-num { color: var(--r3); }
+
+  section:nth-child(6) .section-header { border-color: var(--r4); }
+  section:nth-child(6) .section-title { color: var(--r4); }
+  section:nth-child(6) .section-num { color: var(--r4); }
+
+  /* Image upload area */
+  .upload-zone {
+    border: 2px dashed var(--border);
+    border-radius: 16px;
+    padding: 3rem 2rem;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.3s;
+    position: relative;
+    background: var(--surface);
+    margin-bottom: 2rem;
+  }
+
+  .upload-zone:hover, .upload-zone.drag-over {
+    border-color: var(--r4);
+    background: rgba(48,209,88,0.05);
+  }
+
+  .upload-zone input[type="file"] {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+    width: 100%;
+    height: 100%;
+  }
+
+  .upload-icon {
+    font-size: 2.5rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .upload-zone p {
+    color: var(--muted);
+    font-size: 0.9rem;
+    line-height: 1.6;
+  }
+
+  .upload-zone .count-badge {
+    display: inline-block;
+    background: linear-gradient(135deg, var(--r4), var(--r5));
+    padding: 0.3rem 0.8rem;
+    border-radius: 50px;
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    color: white;
+    margin-top: 0.75rem;
+  }
+
+  /* Sketch cards */
+  .sketches-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 2rem;
+  }
+
+  .sketch-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    overflow: hidden;
+    transition: transform 0.2s, box-shadow 0.2s;
+    position: relative;
+  }
+
+  .sketch-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 16px 48px rgba(0,0,0,0.4);
+  }
+
+  .sketch-card .card-rainbow-top {
+    height: 3px;
+    background: linear-gradient(90deg, var(--r1), var(--r2), var(--r3), var(--r4), var(--r5), var(--r6), var(--r7));
+  }
+
+  .sketch-img {
+    width: 100%;
+    max-height: 480px;
+    object-fit: contain;
+    display: block;
+    background: var(--surface2);
+  }
+
+  .sketch-body { padding: 1.25rem; }
+
+  .sketch-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 0.75rem;
+  }
+
+  .sketch-author {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+  }
+
+  .sketch-num {
+    font-family: var(--font-head);
+    font-size: 1.5rem;
+    line-height: 1;
+  }
+
+  .description-area {
+    width: 100%;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 0.75rem;
+    color: var(--text);
+    font-family: var(--font-body);
+    font-size: 0.9rem;
+    resize: vertical;
+    min-height: 80px;
+    outline: none;
+    transition: border-color 0.2s;
+    margin-bottom: 1rem;
+  }
+
+  .description-area:focus { border-color: var(--r5); }
+  .description-area:disabled { opacity: 0.6; cursor: default; }
+
+  .save-btn {
+    width: 100%;
+    padding: 0.6rem;
+    border-radius: 8px;
+    border: none;
+    cursor: pointer;
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    background: rgba(10,132,255,0.15);
+    border: 1px solid var(--r5);
+    color: var(--r5);
+    transition: all 0.2s;
+    margin-bottom: 0.5rem;
+  }
+
+  .save-btn:hover { background: rgba(10,132,255,0.25); }
+
+  /* Likes section */
+  .likes-container {
+    margin-top: 1rem;
+    border-top: 1px solid var(--border);
+    padding-top: 1rem;
+  }
+
+  .likes-label {
+    font-family: var(--font-mono);
+    font-size: 0.65rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--r3);
+    margin-bottom: 0.75rem;
+  }
+
+  .like-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    background: rgba(255,214,10,0.08);
+    border: 1px solid rgba(255,214,10,0.2);
+    border-radius: 50px;
+    padding: 0.3rem 0.65rem;
+    font-size: 0.78rem;
+    margin: 0.2rem;
+    line-height: 1.3;
+  }
+
+  .like-chip-author {
+    font-family: var(--font-mono);
+    font-size: 0.6rem;
+    color: var(--r3);
+    opacity: 0.7;
+  }
+
+  .like-input-row {
+    display: flex;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+  }
+
+  .like-input {
+    flex: 1;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0.6rem 0.75rem;
+    color: var(--text);
+    font-family: var(--font-body);
+    font-size: 0.85rem;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  .like-input:focus { border-color: var(--r3); }
+
+  .like-add-btn {
+    padding: 0.6rem 1rem;
+    border-radius: 8px;
+    border: 1px solid var(--r3);
+    background: rgba(255,214,10,0.1);
+    color: var(--r3);
+    cursor: pointer;
+    font-size: 1rem;
+    transition: all 0.2s;
+    white-space: nowrap;
+  }
+
+  .like-add-btn:hover { background: rgba(255,214,10,0.2); }
+
+  /* Section 2 — Summary */
+  .summary-grid {
+    display: grid;
+    gap: 1.5rem;
+  }
+
+  .summary-item {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 1.5rem;
+    border-left: 4px solid;
+  }
+
+  .summary-item:nth-child(7n+1) { border-left-color: var(--r1); }
+  .summary-item:nth-child(7n+2) { border-left-color: var(--r2); }
+  .summary-item:nth-child(7n+3) { border-left-color: var(--r3); }
+  .summary-item:nth-child(7n+4) { border-left-color: var(--r4); }
+  .summary-item:nth-child(7n+5) { border-left-color: var(--r5); }
+  .summary-item:nth-child(7n+6) { border-left-color: var(--r6); }
+  .summary-item:nth-child(7n+0) { border-left-color: var(--r7); }
+
+  .summary-sketch-title {
+    font-family: var(--font-head);
+    font-size: 1.4rem;
+    letter-spacing: 0.05em;
+    margin-bottom: 0.75rem;
+    color: var(--text);
+  }
+
+  .summary-likes-list {
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .summary-likes-list li {
+    background: var(--surface2);
+    border-radius: 8px;
+    padding: 0.4rem 0.75rem;
+    font-size: 0.85rem;
+    line-height: 1.4;
+  }
+
+  .summary-likes-list li span {
+    font-family: var(--font-mono);
+    font-size: 0.6rem;
+    color: var(--muted);
+    display: block;
+  }
+
+  /* Section 3 — Final Ideas */
+  .final-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 2rem;
+    margin-bottom: 2rem;
+  }
+
+  .final-q {
+    font-family: var(--font-head);
+    font-size: 1.5rem;
+    letter-spacing: 0.05em;
+    margin-bottom: 0.5rem;
+    background: linear-gradient(90deg, var(--r5), var(--r7));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .final-q-desc {
+    color: var(--muted);
+    font-size: 0.875rem;
+    line-height: 1.6;
+    margin-bottom: 1.5rem;
+  }
+
+  .responses-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 1rem;
+  }
+
+  .response-slot {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .response-slot-label {
+    font-family: var(--font-mono);
+    font-size: 0.65rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+  }
+
+  .response-name-input, .response-text {
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid var(--border);
+    color: var(--text);
+    font-family: var(--font-body);
+    font-size: 0.875rem;
+    outline: none;
+    padding: 0.3rem 0;
+    width: 100%;
+    transition: border-color 0.2s;
+  }
+
+  .response-name-input:focus { border-bottom-color: var(--r5); }
+  .response-name-input::placeholder { color: var(--muted); }
+
+  .response-text {
+    resize: none;
+    min-height: 80px;
+    font-size: 0.85rem;
+    line-height: 1.5;
+    margin-top: 0.25rem;
+    border-bottom: none;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0.5rem;
+    background: var(--bg);
+  }
+
+  .response-text:focus { border-color: var(--r5); }
+
+  .save-response-btn {
+    padding: 0.5rem;
+    border-radius: 8px;
+    border: 1px solid var(--r6);
+    background: rgba(94,92,230,0.1);
+    color: var(--r6);
+    cursor: pointer;
+    font-family: var(--font-mono);
+    font-size: 0.65rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    transition: all 0.2s;
+    margin-top: 0.25rem;
+  }
+
+  .save-response-btn:hover { background: rgba(94,92,230,0.2); }
+
+  /* Per-user open responses */
+  .my-response-box {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 1.25rem;
+    margin-bottom: 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+  }
+
+  .my-resp-label {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+  }
+
+  .my-resp-input {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 0.75rem;
+    color: var(--text);
+    font-family: var(--font-body);
+    font-size: 0.9rem;
+    line-height: 1.6;
+    resize: vertical;
+    min-height: 90px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  .my-resp-input:focus { border-color: var(--r5); box-shadow: 0 0 0 3px rgba(10,132,255,0.1); }
+
+  .responses-divider {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    margin: 0.5rem 0 1rem;
+  }
+
+  .responses-divider::before, .responses-divider::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  .responses-divider span {
+    font-family: var(--font-mono);
+    font-size: 0.65rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  .all-resp-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 1rem;
+  }
+
+  .resp-entry {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    transition: border-color 0.2s;
+  }
+
+  .resp-entry.resp-mine {
+    border-color: rgba(94,92,230,0.35);
+    background: rgba(94,92,230,0.06);
+  }
+
+  .resp-entry-name {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    font-weight: 700;
+  }
+
+  .resp-entry-text {
+    font-size: 0.875rem;
+    line-height: 1.65;
+    color: var(--text);
+    white-space: pre-wrap;
+  }
+
+  .resp-delete-btn {
+    margin-top: 0.35rem;
+    background: none;
+    border: none;
+    color: var(--r1);
+    font-family: var(--font-mono);
+    font-size: 0.62rem;
+    letter-spacing: 0.1em;
+    cursor: pointer;
+    opacity: 0.5;
+    text-align: left;
+    padding: 0;
+    transition: opacity 0.2s;
+  }
+
+  .resp-delete-btn:hover { opacity: 1; }
+
+  .no-responses-yet {
+    color: var(--muted);
+    font-size: 0.85rem;
+    font-style: italic;
+    padding: 0.5rem 0;
+  }
+
+  /* Combine section card accent */
+  .combine-card {
+    border-color: rgba(255,255,255,0.12);
+    background: linear-gradient(135deg, var(--surface) 0%, rgba(30,20,50,0.9) 100%);
+  }
+
+  .combine-tag {
+    display: inline-block;
+    font-family: var(--font-mono);
+    font-size: 0.6rem;
+    letter-spacing: 0.25em;
+    text-transform: uppercase;
+    color: var(--muted);
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 50px;
+    padding: 0.25rem 0.75rem;
+    margin-bottom: 0.9rem;
+  }
+
+  /* Synthesis section */
+  .synthesis-intro-card {
+    background: linear-gradient(135deg, rgba(255,214,10,0.05), rgba(48,209,88,0.05));
+    border: 1px solid rgba(255,214,10,0.2);
+    border-radius: 16px;
+    padding: 1.5rem;
+    margin-bottom: 2rem;
+    font-size: 0.875rem;
+    line-height: 1.7;
+    color: var(--muted);
+  }
+
+  .synthesis-intro-card strong { color: var(--r3); }
+
+  .synthesis-person-card {
+    background: var(--surface);
+    border: 2px solid var(--border);
+    border-radius: 20px;
+    padding: 2rem;
+    margin-bottom: 2rem;
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.3s;
+  }
+
+  .synthesis-person-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 3px;
+    background: linear-gradient(90deg, var(--r1), var(--r2), var(--r3), var(--r4), var(--r5), var(--r6), var(--r7));
+  }
+
+  .synthesis-person-card.is-mine { border-color: rgba(255,214,10,0.35); }
+
+  .synthesis-person-name {
+    font-family: var(--font-head);
+    font-size: 2rem;
+    letter-spacing: 0.05em;
+    margin-bottom: 0.25rem;
+    color: var(--r3);
+  }
+
+  .synthesis-person-label {
+    font-family: var(--font-mono);
+    font-size: 0.65rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 1.25rem;
+  }
+
+  .synthesis-text-display {
+    font-size: 0.95rem;
+    line-height: 1.8;
+    color: var(--text);
+    white-space: pre-wrap;
+    background: var(--surface2);
+    border-radius: 10px;
+    padding: 1rem;
+    min-height: 60px;
+  }
+
+  .synthesis-text-display.empty-display {
+    color: var(--muted);
+    font-style: italic;
+    font-size: 0.875rem;
+  }
+
+  .synthesis-my-section {
+    margin-top: 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .synthesis-textarea {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1rem;
+    color: var(--text);
+    font-family: var(--font-body);
+    font-size: 0.9rem;
+    line-height: 1.7;
+    resize: vertical;
+    min-height: 140px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  .synthesis-textarea:focus { border-color: var(--r3); box-shadow: 0 0 0 3px rgba(255,214,10,0.1); }
+
+  .synthesis-save-btn {
+    align-self: flex-start;
+    padding: 0.6rem 1.5rem;
+    border-radius: 10px;
+    border: 1px solid var(--r3);
+    background: rgba(255,214,10,0.1);
+    color: var(--r3);
+    cursor: pointer;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    transition: all 0.2s;
+  }
+
+  .synthesis-save-btn:hover { background: rgba(255,214,10,0.2); }
+
+  .synthesis-remove-btn {
+    background: none;
+    border: none;
+    color: var(--r1);
+    font-family: var(--font-mono);
+    font-size: 0.62rem;
+    letter-spacing: 0.1em;
+    cursor: pointer;
+    opacity: 0.5;
+    padding: 0;
+    transition: opacity 0.2s;
+    align-self: flex-start;
+  }
+
+  .synthesis-remove-btn:hover { opacity: 1; }
+
+  /* Export PDF button */
+  .btn-export {
+    background: linear-gradient(135deg, var(--r3), var(--r4));
+    border: none;
+    border-radius: 8px;
+    color: #000;
+    padding: 0.5rem 1rem;
+    cursor: pointer;
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    transition: all 0.2s;
+  }
+
+  .btn-export:hover { transform: translateY(-1px); box-shadow: 0 6px 20px rgba(48,209,88,0.3); }
+  .btn-export:disabled { opacity: 0.5; cursor: wait; }
+
+  /* Modal */
+  .modal-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.7);
+    z-index: 200;
+    align-items: center;
+    justify-content: center;
+    backdrop-filter: blur(8px);
+  }
+
+  .modal-overlay.open { display: flex; }
+
+  .modal {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 2rem;
+    width: 100%;
+    max-width: 400px;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .modal h3 {
+    font-family: var(--font-head);
+    font-size: 1.8rem;
+    color: var(--r1);
+  }
+
+  .modal p { color: var(--muted); font-size: 0.9rem; line-height: 1.6; }
+
+  .modal input {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 0.75rem 1rem;
+    color: var(--text);
+    font-family: var(--font-body);
+    font-size: 1rem;
+    outline: none;
+    width: 100%;
+    transition: border-color 0.2s;
+  }
+
+  .modal input:focus { border-color: var(--r1); }
+
+  .modal-btns { display: flex; gap: 0.75rem; }
+
+  .btn-danger {
+    flex: 1;
+    padding: 0.75rem;
+    border-radius: 10px;
+    border: 1px solid var(--r1);
+    background: rgba(255,45,85,0.15);
+    color: var(--r1);
+    cursor: pointer;
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    transition: all 0.2s;
+  }
+
+  .btn-danger:hover { background: rgba(255,45,85,0.25); }
+
+  .btn-cancel {
+    flex: 1;
+    padding: 0.75rem;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: none;
+    color: var(--muted);
+    cursor: pointer;
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    transition: all 0.2s;
+  }
+
+  .btn-cancel:hover { border-color: var(--muted); color: var(--text); }
+
+  .toast {
+    position: fixed;
+    bottom: 2rem;
+    right: 2rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 0.9rem 1.25rem;
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    z-index: 300;
+    transform: translateY(100px);
+    opacity: 0;
+    transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+    max-width: 300px;
+  }
+
+  .toast.show { transform: translateY(0); opacity: 1; }
+  .toast.success { border-color: var(--r4); color: var(--r4); }
+  .toast.error { border-color: var(--r1); color: var(--r1); }
+
+  .empty-state {
+    text-align: center;
+    padding: 4rem 2rem;
+    color: var(--muted);
+    background: var(--surface);
+    border-radius: 16px;
+    border: 1px dashed var(--border);
+  }
+
+  .empty-state .e-icon { font-size: 3rem; margin-bottom: 1rem; }
+  .empty-state p { font-size: 0.9rem; line-height: 1.6; }
+
+  /* Firebase config notice */
+  #config-notice {
+    background: rgba(255,214,10,0.08);
+    border: 1px solid rgba(255,214,10,0.3);
+    border-radius: 12px;
+    padding: 1rem 1.25rem;
+    margin: 1rem 2rem;
+    font-size: 0.85rem;
+    line-height: 1.6;
+    position: relative;
+    z-index: 1;
+    display: none;
+  }
+
+  #config-notice strong { color: var(--r3); }
+  #config-notice code {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    background: rgba(0,0,0,0.3);
+    padding: 0.1em 0.4em;
+    border-radius: 4px;
+    color: var(--r4);
+  }
+
+  .loading-pulse {
+    display: inline-block;
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--r4);
+    animation: pulse 1.2s ease-in-out infinite;
+    margin-right: 6px;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.3; transform: scale(0.7); }
+  }
+
+  .delete-sketch-btn {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    background: rgba(255,45,85,0.8);
+    border: none;
+    color: white;
+    border-radius: 50%;
+    width: 26px; height: 26px;
+    cursor: pointer;
+    font-size: 0.75rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    transition: opacity 0.2s;
+    z-index: 10;
+  }
+
+  .sketch-card:hover .delete-sketch-btn.visible { opacity: 1; }
+
+  @media (max-width: 600px) {
+    .group-grid { grid-template-columns: repeat(4, 1fr); }
+    header { padding: 2rem 1rem 1.5rem; }
+    #app { padding: 1rem; }
+    .sketches-grid { grid-template-columns: 1fr; }
+    .responses-grid { grid-template-columns: 1fr; }
+  }
+
+  /* ── Section 6: Final Outcome ── */
+  .outcome-discussion-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 2rem;
+    margin-bottom: 2rem;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .outcome-discussion-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 3px;
+    background: linear-gradient(90deg, var(--r4), var(--r5));
+  }
+
+  .outcome-q-label {
+    font-family: var(--font-mono);
+    font-size: 0.62rem;
+    letter-spacing: 0.25em;
+    text-transform: uppercase;
+    color: var(--r4);
+    margin-bottom: 0.5rem;
+  }
+
+  .outcome-q-title {
+    font-family: var(--font-head);
+    font-size: 1.6rem;
+    letter-spacing: 0.04em;
+    color: var(--text);
+    margin-bottom: 0.5rem;
+    background: linear-gradient(90deg, var(--r4), var(--r5));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .outcome-q-desc {
+    color: var(--muted);
+    font-size: 0.875rem;
+    line-height: 1.7;
+    margin-bottom: 1.5rem;
+  }
+
+  .outcome-common-display {
+    background: var(--surface2);
+    border: 1px solid rgba(48,209,88,0.2);
+    border-radius: 12px;
+    padding: 1rem 1.25rem;
+    margin-bottom: 1.25rem;
+    min-height: 50px;
+  }
+
+  .outcome-common-display p {
+    font-size: 0.9rem;
+    line-height: 1.7;
+    color: var(--text);
+    white-space: pre-wrap;
+  }
+
+  .outcome-common-display.empty p { color: var(--muted); font-style: italic; }
+
+  .outcome-input-row {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+  }
+
+  .outcome-textarea {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 0.85rem 1rem;
+    color: var(--text);
+    font-family: var(--font-body);
+    font-size: 0.9rem;
+    line-height: 1.65;
+    resize: vertical;
+    min-height: 90px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  .outcome-textarea:focus { border-color: var(--r4); box-shadow: 0 0 0 3px rgba(48,209,88,0.1); }
+
+  .outcome-save-btn {
+    align-self: flex-start;
+    padding: 0.6rem 1.5rem;
+    border-radius: 10px;
+    border: 1px solid var(--r4);
+    background: rgba(48,209,88,0.1);
+    color: var(--r4);
+    cursor: pointer;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    transition: all 0.2s;
+  }
+
+  .outcome-save-btn:hover { background: rgba(48,209,88,0.2); transform: translateY(-1px); }
+
+  .outcome-editor-label {
+    font-family: var(--font-mono);
+    font-size: 0.65rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--r4);
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .outcome-editor-label .last-edit {
+    color: var(--muted);
+    font-weight: normal;
+  }
+
+  .outcome-decision-banner {
+    background: linear-gradient(135deg, rgba(48,209,88,0.08), rgba(10,132,255,0.08));
+    border: 1px solid rgba(48,209,88,0.25);
+    border-radius: 16px;
+    padding: 2rem;
+    margin-bottom: 2rem;
+    text-align: center;
+  }
+
+  .outcome-decision-banner h3 {
+    font-family: var(--font-head);
+    font-size: 1.8rem;
+    letter-spacing: 0.06em;
+    color: var(--r4);
+    margin-bottom: 0.5rem;
+  }
+
+  .outcome-decision-banner p {
+    color: var(--muted);
+    font-size: 0.875rem;
+    line-height: 1.6;
+  }
+
+  .outcome-votes-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+  }
+
+  .outcome-vote-chip {
+    background: rgba(48,209,88,0.12);
+    border: 1px solid rgba(48,209,88,0.3);
+    border-radius: 50px;
+    padding: 0.3rem 0.85rem;
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    color: var(--r4);
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+</style>
+</head>
+<body>
+
+<div class="rainbow-bar"></div>
+
+<!-- Firebase config notice (shown if placeholder config) -->
+<div id="config-notice">
+  <strong>⚡ Setup Required:</strong> To enable real-time multiplayer, paste your Firebase config into the <code>firebaseConfig</code> object at the top of this file's &lt;script&gt; tag. 
+  Get it free at <strong>console.firebase.google.com</strong> → New Project → Firestore Database (Native mode) → Project Settings → Add Web App. 
+  In Firestore Rules, allow read/write for testing. <strong>No storage needed — images are stored as base64 text.</strong>
+</div>
+
+<!-- Setup Screen -->
+<div id="setup-screen">
+  <div class="setup-title">REALITY</div>
+  <p style="color:var(--muted); font-size:0.85rem; letter-spacing:0.2em; text-transform:uppercase; font-family:var(--font-mono);">Collaborative Artwork Tool</p>
+  <div class="setup-card">
+    <div>
+      <label>Your Name</label>
+      <input type="text" id="user-name-input" placeholder="Enter your name..." maxlength="30" />
+    </div>
+    <div>
+      <label>Select Your Group</label>
+      <div class="group-grid">
+        <button class="group-btn" data-g="1" onclick="selectGroup(1)">1</button>
+        <button class="group-btn" data-g="2" onclick="selectGroup(2)">2</button>
+        <button class="group-btn" data-g="3" onclick="selectGroup(3)">3</button>
+        <button class="group-btn" data-g="4" onclick="selectGroup(4)">4</button>
+        <button class="group-btn" data-g="5" onclick="selectGroup(5)">5</button>
+        <button class="group-btn" data-g="6" onclick="selectGroup(6)">6</button>
+        <button class="group-btn" data-g="7" onclick="selectGroup(7)">7</button>
+      </div>
+    </div>
+    <button class="btn-primary" onclick="enterApp()">Enter Workspace →</button>
+  </div>
+</div>
+
+<!-- Main App -->
+<header>
+  <span class="title-word">REALITY</span>
+  <p class="subtitle">Collaborative Artwork Development Tool</p>
+</header>
+
+<div id="app">
+  <div class="top-bar">
+    <div id="user-badge" class="user-badge">
+      <span class="dot"></span>
+      <span id="badge-text">—</span>
+    </div>
+    <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+      <button class="btn-export" id="export-btn" onclick="exportPDF()">⬇ Export PDF</button>
+      <button class="btn-ghost" onclick="openResetModal()">⟳ Reset Group Data</button>
+      <button class="btn-ghost" onclick="returnToSetup()">← Change User</button>
+    </div>
+  </div>
+
+  <!-- SECTION 1: Sketches -->
+  <section id="section-sketches">
+    <div class="section-header">
+      <span class="section-num">01</span>
+      <span class="section-title">SKETCH IDEAS</span>
+    </div>
+    <p style="color:var(--muted);font-size:0.9rem;line-height:1.7;margin-bottom:1.5rem;">
+      Upload 10–15 sketch images of your artwork ideas about <em>"reality"</em>. Add a description of your concept under your image. Other group members can then like what resonates with them.
+    </p>
+
+    <div class="upload-zone" id="upload-zone">
+      <input type="file" id="file-input" accept="image/*" onchange="handleFileUpload(event)" />
+      <div class="upload-icon">🎨</div>
+      <p>Drop an image or click to upload a sketch<br><small style="opacity:0.6">PNG, JPG, GIF, WEBP — stored as base64 (no storage fees)</small></p>
+      <span class="count-badge" id="sketch-count-badge">0 / 15 sketches</span>
+    </div>
+
+    <div class="sketches-grid" id="sketches-grid">
+      <!-- Sketch cards injected here -->
+    </div>
+  </section>
+
+  <!-- SECTION 2: Organized Likes Summary -->
+  <section id="section-summary">
+    <div class="section-header">
+      <span class="section-num">02</span>
+      <span class="section-title">WHAT WE LOVE</span>
+    </div>
+    <p style="color:var(--muted);font-size:0.9rem;line-height:1.7;margin-bottom:1.5rem;">
+      All the things your group liked about each sketch idea, organized for clarity. Use these alongside your artist and article research to inspire what comes next.
+    </p>
+    <div id="summary-grid" class="summary-grid">
+      <div class="empty-state"><div class="e-icon">✨</div><p>Likes from Section 1 will appear here automatically.</p></div>
+    </div>
+  </section>
+
+  <!-- SECTION 3: Combining Ideas -->
+  <section id="section-combine">
+    <div class="section-header">
+      <span class="section-num">03</span>
+      <span class="section-title">COMBINING IDEAS</span>
+    </div>
+    <p style="color:var(--muted);font-size:0.9rem;line-height:1.7;margin-bottom:2rem;">
+      Before landing on a final concept, explore the intersections. Each prompt below asks you to pull threads from your group's sketches, the artists you've studied, and the articles you've read — and begin weaving them together into something new.
+    </p>
+    <div id="combine-cards">
+      <!-- Injected by JS -->
+    </div>
+  </section>
+
+  <!-- SECTION 4: Final Concept -->
+  <section id="section-final">
+    <div class="section-header">
+      <span class="section-num">04</span>
+      <span class="section-title">FINAL CONCEPT</span>
+    </div>
+    <p style="color:var(--muted);font-size:0.9rem;line-height:1.7;margin-bottom:2rem;">
+      Now bring it all together. Each question asks you to ground your final ideas in the specific sketches, artists, and articles that shaped your group's thinking. Every person adds their own response — all are visible in real time.
+    </p>
+    <div id="final-cards">
+      <!-- Injected by JS -->
+    </div>
+  </section>
+
+  <!-- SECTION 5: Final Synthesis -->
+  <section id="section-synthesis">
+    <div class="section-header">
+      <span class="section-num">05</span>
+      <span class="section-title">FINAL SYNTHESIS</span>
+    </div>
+    <p style="color:var(--muted);font-size:0.9rem;line-height:1.7;margin-bottom:2rem;">
+      Each person now writes their own complete final idea for the artwork — one that actively weaves together elements from each other's sketches, ideas drawn from the articles, and approaches from the artists researched. Read everyone else's work before writing yours. Your synthesis should show where the group's thinking has genuinely merged.
+    </p>
+    <div id="synthesis-cards">
+      <!-- Injected by JS -->
+    </div>
+  </section>
+
+  <!-- SECTION 6: Final Outcome -->
+  <section id="section-outcome">
+    <div class="section-header">
+      <span class="section-num">06</span>
+      <span class="section-title">FINAL OUTCOME</span>
+    </div>
+    <p style="color:var(--muted);font-size:0.9rem;line-height:1.7;margin-bottom:2rem;">
+      Read through everyone's final synthesis ideas above. As a group, discuss and identify the threads that appear across multiple ideas — the shared images, concepts, materials, and approaches. Then together decide how the final artwork will actually be made. Each prompt below is a group decision, not an individual one.
+    </p>
+    <div id="outcome-container">
+      <!-- Injected by JS -->
+    </div>
+  </section>
+</div>
+
+<!-- Reset Modal -->
+<div class="modal-overlay" id="reset-modal">
+  <div class="modal">
+    <h3>RESET GROUP</h3>
+    <p>This will permanently delete <strong id="reset-group-label">—</strong>'s sketches, likes, and responses.<br><br>
+    The password for your group is: <strong id="reset-pw-hint" style="color:var(--r3);font-family:var(--font-mono);">—</strong></p>
+    <input type="password" id="reset-pw-input" placeholder="Enter group password..." />
+    <div class="modal-btns">
+      <button class="btn-cancel" onclick="closeResetModal()">Cancel</button>
+      <button class="btn-danger" onclick="confirmReset()">Reset Data</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ═══════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════
+let currentUser = '';
+let currentGroup = null;
+let groupData = {};
+let unsubscribe = null;
+const groupColors = ['','--r1','--r2','--r3','--r4','--r5','--r6','--r7'];
+
+const COMBINE_QUESTIONS = [
+  {
+    id: 'combine_sketch_artist',
+    q: "SKETCH + ARTIST",
+    desc: "Choose one sketch from your group and one artist you researched. What do they share — in form, feeling, or concept? Describe a way the artist's approach could be merged with or applied to that sketch idea to create something new about 'reality'.",
+    color: '--r1'
+  },
+  {
+    id: 'combine_sketch_article',
+    q: "SKETCH + ARTICLE",
+    desc: "Choose one sketch from your group and one article you read. What idea or argument from the article could give that sketch deeper meaning? How might the article's perspective on 'reality' push the sketch in a new direction?",
+    color: '--r3'
+  },
+  {
+    id: 'combine_artist_article',
+    q: "ARTIST + ARTICLE",
+    desc: "Choose one artist and one article. Where do their ideas about reality connect or collide? Describe how combining the artist's visual strategy with the article's intellectual argument could generate a powerful artwork concept.",
+    color: '--r5'
+  },
+  {
+    id: 'combine_all_three',
+    q: "SKETCH + ARTIST + ARTICLE",
+    desc: "Now bring all three together. Pick one sketch, one artist, and one article. What single idea emerges from the intersection of all three? Describe the hybrid concept — what it looks like, what it means, and what it says about 'reality'.",
+    color: '--r7'
+  },
+  {
+    id: 'combine_unexpected',
+    q: "THE UNEXPECTED CONNECTION",
+    desc: "What is the most surprising or unexpected connection you see between any of the sketches, artists, and articles? Describe the link and explain why it might be the most interesting direction for the final artwork.",
+    color: '--r2'
+  }
+];
+
+const FINAL_QUESTIONS = [
+  {
+    id: 'artist_inspiration',
+    q: "ARTIST INSPIRATION",
+    desc: "Which specific artist you researched has the most to offer this project? Name the artist, identify the specific work or technique, and describe exactly how it should influence something in the final artwork — reference which sketches from Section 1 connect most to this artist's approach.",
+    color: '--r2'
+  },
+  {
+    id: 'article_inspiration',
+    q: "ARTICLE INSPIRATION",
+    desc: "Which article you read most sharpens your understanding of 'reality' as subject matter? Name the article and the key idea, and describe how that idea should shape the concept, message, or form of the final artwork — connect it to at least one sketch and one artist.",
+    color: '--r4'
+  },
+  {
+    id: 'medium_material',
+    q: "MEDIUM & MATERIAL",
+    desc: "What physical materials or digital mediums should the final piece use? Ground your answer in specifics: which sketch ideas from Section 1 suggested this medium, which artist you studied uses it effectively, and which article's ideas about reality this material choice reinforces.",
+    color: '--r5'
+  },
+  {
+    id: 'core_visual',
+    q: "CORE VISUAL ELEMENT",
+    desc: "What is the central image or visual element that anchors the artwork's meaning? Trace where this element comes from — is it rooted in one of the group's sketches, drawn from an artist you studied, or inspired by imagery in one of the articles? Be specific.",
+    color: '--r6'
+  },
+  {
+    id: 'concept_message',
+    q: "CONCEPT & MESSAGE",
+    desc: "What statement or question about reality should the artwork make the viewer feel or think? Connect this message directly to the ideas in the articles you read, the approach of an artist you studied, and the visual direction suggested by your group's sketches.",
+    color: '--r7'
+  },
+  {
+    id: 'digital_technologies',
+    q: "DIGITAL TECHNOLOGIES",
+    desc: "What digital tools, technologies, or processes could be used in creating or presenting this artwork? Reference which sketches explored digital approaches, whether any artist you studied used technology meaningfully, and whether any article addressed how digital technology shapes or distorts our perception of reality.",
+    color: '--r1'
+  }
+];
+
+// ═══════════════════════════════════════════════════
+// FIREBASE HELPERS
+// ═══════════════════════════════════════════════════
+function getDB() { return window._db; }
+function getFB() { return window._fbFunctions; }
+
+function groupDocId(g) { return `group_${g}`; }
+
+async function loadGroup() {
+  if (!window._fbReady) {
+    // Demo mode
+    groupData = { sketches: [], finalResponses: {} };
+    renderAll();
+    return;
+  }
+  const { doc, getDoc, onSnapshot } = getFB();
+  const db = getDB();
+  const ref = doc(db, 'reality_groups', groupDocId(currentGroup));
+
+  if (unsubscribe) unsubscribe();
+  unsubscribe = onSnapshot(ref, snap => {
+    if (snap.exists()) {
+      groupData = snap.data();
+    } else {
+      groupData = { sketches: [], finalResponses: {} };
+    }
+    renderAll();
+  }, err => {
+    showToast('Sync error: ' + err.message, 'error');
+  });
+}
+
+async function saveGroup() {
+  if (!window._fbReady) return;
+  try {
+    const { doc, setDoc } = getFB();
+    const db = getDB();
+    await setDoc(doc(db, 'reality_groups', groupDocId(currentGroup)), groupData);
+  } catch(e) {
+    showToast('Save error: ' + e.message, 'error');
+  }
+}
+
+// ═══════════════════════════════════════════════════
+// SETUP
+// ═══════════════════════════════════════════════════
+function selectGroup(g) {
+  currentGroup = g;
+  document.querySelectorAll('.group-btn').forEach(b => b.classList.remove('selected'));
+  document.querySelector(`.group-btn[data-g="${g}"]`).classList.add('selected');
+}
+
+function enterApp() {
+  const name = document.getElementById('user-name-input').value.trim();
+  if (!name) { showToast('Please enter your name!', 'error'); return; }
+  if (!currentGroup) { showToast('Please select a group!', 'error'); return; }
+  currentUser = name;
+  document.getElementById('setup-screen').style.display = 'none';
+  document.getElementById('app').style.display = 'block';
+
+  const dot = document.querySelector('#user-badge .dot');
+  dot.style.background = `var(${groupColors[currentGroup]})`;
+  document.getElementById('badge-text').textContent = `${name} · Group ${currentGroup}`;
+
+  buildCombineCards();
+  buildFinalCards();
+  buildSynthesisCards();
+  buildOutcomeSection();
+  loadGroup();
+}
+
+function returnToSetup() {
+  if (unsubscribe) { unsubscribe(); unsubscribe = null; }
+  document.getElementById('setup-screen').style.display = 'flex';
+  document.getElementById('app').style.display = 'none';
+}
+
+// ═══════════════════════════════════════════════════
+// IMAGE UPLOAD
+// ═══════════════════════════════════════════════════
+function handleFileUpload(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const sketches = groupData.sketches || [];
+  if (sketches.length >= 15) { showToast('Maximum 15 sketches reached!', 'error'); return; }
+
+  const reader = new FileReader();
+  reader.onload = async (ev) => {
+    // Compress image to keep Firestore docs small
+    const img = new Image();
+    img.onload = async () => {
+      const canvas = document.createElement('canvas');
+      const MAX = 800;
+      let w = img.width, h = img.height;
+      if (w > MAX) { h = h * MAX / w; w = MAX; }
+      if (h > MAX) { w = w * MAX / h; h = MAX; }
+      canvas.width = w; canvas.height = h;
+      canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+      const base64 = canvas.toDataURL('image/jpeg', 0.75).split(',')[1];
+      
+      const sketch = {
+        id: Date.now().toString(),
+        base64,
+        uploader: currentUser,
+        description: '',
+        likes: []
+      };
+      if (!groupData.sketches) groupData.sketches = [];
+      groupData.sketches.push(sketch);
+      await saveGroup();
+      showToast('Sketch uploaded!', 'success');
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+  e.target.value = '';
+}
+
+// ═══════════════════════════════════════════════════
+// RENDER
+// ═══════════════════════════════════════════════════
+function renderAll() {
+  renderSketches();
+  renderSummary();
+  renderCombineResponses();
+  renderFinalResponses();
+  renderSynthesisCards();
+  renderOutcomeSection();
+}
+
+function renderSketches() {
+  const sketches = groupData.sketches || [];
+  const grid = document.getElementById('sketches-grid');
+  document.getElementById('sketch-count-badge').textContent = `${sketches.length} / 15 sketches`;
+
+  grid.innerHTML = '';
+  sketches.forEach((sk, i) => {
+    const isOwner = sk.uploader === currentUser;
+    const likesHtml = (sk.likes || []).map(l =>
+      `<span class="like-chip"><span>${escHtml(l.text)}</span><span class="like-chip-author">${escHtml(l.author)}</span></span>`
+    ).join('');
+
+    const card = document.createElement('div');
+    card.className = 'sketch-card';
+    card.innerHTML = `
+      <div class="card-rainbow-top"></div>
+      ${isOwner ? `<button class="delete-sketch-btn visible" onclick="deleteSketch('${sk.id}')" title="Delete">✕</button>` : ''}
+      <img class="sketch-img" src="data:image/jpeg;base64,${sk.base64}" alt="Sketch ${i+1}" loading="lazy" />
+      <div class="sketch-body">
+        <div class="sketch-meta">
+          <span class="sketch-num" style="color:var(${groupColors[currentGroup]})">SKETCH ${String(i+1).padStart(2,'0')}</span>
+          <span class="sketch-author">by ${escHtml(sk.uploader)}</span>
+        </div>
+        <textarea class="description-area" 
+          placeholder="${isOwner ? 'Describe your idea, materials, concept, and details...' : 'Description by ' + escHtml(sk.uploader)}"
+          ${isOwner ? '' : 'disabled'}
+          onblur="saveDescription('${sk.id}', this.value)"
+        >${escHtml(sk.description || '')}</textarea>
+        ${isOwner ? `<button class="save-btn" onclick="saveDescriptionBtn('${sk.id}', this)">Save Description</button>` : ''}
+        <div class="likes-container">
+          <div class="likes-label">✦ What people love</div>
+          <div id="likes-${sk.id}">${likesHtml || '<span style="color:var(--muted);font-size:0.8rem;">No likes yet</span>'}</div>
+          ${!isOwner ? `
+          <div class="like-input-row">
+            <input class="like-input" id="like-input-${sk.id}" type="text" placeholder="What do you like about this?" maxlength="200" 
+              onkeydown="if(event.key==='Enter')addLike('${sk.id}')" />
+            <button class="like-add-btn" onclick="addLike('${sk.id}')">+ Like</button>
+          </div>` : '<p style="color:var(--muted);font-size:0.78rem;margin-top:0.5rem;font-style:italic;">Other members can add what they like</p>'}
+        </div>
+      </div>
+    `;
+    grid.appendChild(card);
+  });
+
+  if (sketches.length === 0) {
+    grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1"><div class="e-icon">🖼️</div><p>No sketches yet. Upload your first idea!</p></div>`;
+  }
+}
+
+function renderSummary() {
+  const sketches = groupData.sketches || [];
+  const grid = document.getElementById('summary-grid');
+
+  const withLikes = sketches.filter(sk => sk.likes && sk.likes.length > 0);
+  if (withLikes.length === 0) {
+    grid.innerHTML = `<div class="empty-state"><div class="e-icon">✨</div><p>Likes from Section 1 will appear here automatically.</p></div>`;
+    return;
+  }
+
+  grid.innerHTML = withLikes.map((sk, i) => `
+    <div class="summary-item">
+      <div class="summary-sketch-title">SKETCH ${String(sketches.indexOf(sk)+1).padStart(2,'0')} — by ${escHtml(sk.uploader)}</div>
+      ${sk.description ? `<p style="color:var(--muted);font-size:0.85rem;margin-bottom:0.75rem;line-height:1.6;">${escHtml(sk.description)}</p>` : ''}
+      <ul class="summary-likes-list">
+        ${sk.likes.map(l => `<li>${escHtml(l.text)}<span>— ${escHtml(l.author)}</span></li>`).join('')}
+      </ul>
+    </div>
+  `).join('');
+}
+
+function buildCombineCards() {
+  const container = document.getElementById('combine-cards');
+  if (!container) return;
+  container.innerHTML = '';
+  COMBINE_QUESTIONS.forEach((item) => {
+    const card = document.createElement('div');
+    card.className = 'final-card combine-card';
+    card.id = `ccard-${item.id}`;
+    card.innerHTML = `
+      <div class="combine-tag">Section 3 · Combining Ideas</div>
+      <div class="final-q" style="background:linear-gradient(90deg,var(${item.color}),var(--r5));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;">${item.q}</div>
+      <div class="final-q-desc">${item.desc}</div>
+      <div class="my-response-area" id="cmyresp-${item.id}">
+        <div class="my-response-box">
+          <div class="my-resp-label" style="color:var(${item.color})">✏ Your Response — <span style="opacity:0.7">${escHtml(currentUser)}</span></div>
+          <textarea class="my-resp-input" id="cmytxt-${item.id}" placeholder="Write your response here..."></textarea>
+          <button class="save-response-btn" style="border-color:var(${item.color});color:var(${item.color});background:transparent;" onclick="saveCombineResponse('${item.id}')">Save My Response</button>
+        </div>
+      </div>
+      <div class="all-responses-area" id="callresp-${item.id}">
+        <p class="no-responses-yet">No responses yet — be the first!</p>
+      </div>
+    `;
+    container.appendChild(card);
+  });
+}
+
+function renderCombineResponses() {
+  const cr = groupData.combineResponses || {};
+  COMBINE_QUESTIONS.forEach((item) => {
+    const allArea = document.getElementById(`callresp-${item.id}`);
+    if (!allArea) return;
+    const responses = cr[item.id] || {};
+    const entries = Object.entries(responses);
+
+    if (entries.length === 0) {
+      allArea.innerHTML = `<p class="no-responses-yet">No responses yet — be the first!</p>`;
+    } else {
+      allArea.innerHTML = `
+        <div class="responses-divider"><span>All Responses (${entries.length})</span></div>
+        <div class="all-resp-list">
+          ${entries.map(([name, text]) => `
+            <div class="resp-entry ${name === currentUser ? 'resp-mine' : ''}">
+              <div class="resp-entry-name" style="color:var(${item.color})">${escHtml(name)}</div>
+              <div class="resp-entry-text">${escHtml(text)}</div>
+              ${name === currentUser ? `<button class="resp-delete-btn" onclick="deleteCombineResponse('${item.id}')">✕ Remove my response</button>` : ''}
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    const myTxt = document.getElementById(`cmytxt-${item.id}`);
+    if (myTxt && document.activeElement !== myTxt) {
+      myTxt.value = responses[currentUser] || '';
+    }
+  });
+}
+
+async function saveCombineResponse(qid) {
+  const myTxt = document.getElementById(`cmytxt-${qid}`);
+  if (!myTxt) return;
+  const text = myTxt.value.trim();
+  if (!text) { showToast('Please write something first!', 'error'); return; }
+  if (!groupData.combineResponses) groupData.combineResponses = {};
+  if (!groupData.combineResponses[qid]) groupData.combineResponses[qid] = {};
+  groupData.combineResponses[qid][currentUser] = text;
+  await saveGroup();
+  showToast('Response saved! ✦', 'success');
+}
+
+async function deleteCombineResponse(qid) {
+  if (!groupData.combineResponses || !groupData.combineResponses[qid]) return;
+  delete groupData.combineResponses[qid][currentUser];
+  await saveGroup();
+  showToast('Response removed', 'success');
+}
+
+function buildFinalCards() {
+  const container = document.getElementById('final-cards');
+  container.innerHTML = '';
+  FINAL_QUESTIONS.forEach((item) => {
+    const card = document.createElement('div');
+    card.className = 'final-card';
+    card.id = `fcard-${item.id}`;
+    card.innerHTML = `
+      <div class="final-q" style="background:linear-gradient(90deg,var(${item.color}),var(--r7));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;">${item.q}</div>
+      <div class="final-q-desc">${item.desc}</div>
+      <div class="my-response-area" id="myresp-${item.id}">
+        <!-- current user's input -->
+      </div>
+      <div class="all-responses-area" id="allresp-${item.id}">
+        <!-- all responses rendered here -->
+      </div>
+    `;
+    container.appendChild(card);
+  });
+  buildMyResponseInputs();
+}
+
+function buildMyResponseInputs() {
+  FINAL_QUESTIONS.forEach((item) => {
+    const area = document.getElementById(`myresp-${item.id}`);
+    if (!area) return;
+    area.innerHTML = `
+      <div class="my-response-box">
+        <div class="my-resp-label" style="color:var(${item.color})">✏ Your Response — <span style="opacity:0.7">${escHtml(currentUser)}</span></div>
+        <textarea class="my-resp-input" id="mytxt-${item.id}" placeholder="Write your response here..."></textarea>
+        <button class="save-response-btn" style="border-color:var(${item.color});color:var(${item.color});background:transparent;" onclick="saveMyResponse('${item.id}')">Save My Response</button>
+      </div>
+    `;
+  });
+}
+
+function renderFinalResponses() {
+  const fr = groupData.finalResponses || {};
+
+  FINAL_QUESTIONS.forEach((item) => {
+    const allArea = document.getElementById(`allresp-${item.id}`);
+    if (!allArea) return;
+
+    // Gather all responses for this question
+    const responses = fr[item.id] || {};
+    const entries = Object.entries(responses); // [ [userName, text], ... ]
+
+    if (entries.length === 0) {
+      allArea.innerHTML = `<p class="no-responses-yet">No responses yet — be the first!</p>`;
+    } else {
+      allArea.innerHTML = `
+        <div class="responses-divider">
+          <span>All Responses (${entries.length})</span>
+        </div>
+        <div class="all-resp-list">
+          ${entries.map(([name, text]) => `
+            <div class="resp-entry ${name === currentUser ? 'resp-mine' : ''}">
+              <div class="resp-entry-name" style="color:var(${item.color})">${escHtml(name)}</div>
+              <div class="resp-entry-text">${escHtml(text)}</div>
+              ${name === currentUser ? `<button class="resp-delete-btn" onclick="deleteMyResponse('${item.id}')">✕ Remove my response</button>` : ''}
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    // Restore current user's draft into input (if they haven't saved yet, or show saved value)
+    const myTxt = document.getElementById(`mytxt-${item.id}`);
+    if (myTxt && document.activeElement !== myTxt) {
+      myTxt.value = responses[currentUser] || '';
+    }
+  });
+}
+
+async function saveMyResponse(qid) {
+  const myTxt = document.getElementById(`mytxt-${qid}`);
+  if (!myTxt) return;
+  const text = myTxt.value.trim();
+  if (!text) { showToast('Please write something first!', 'error'); return; }
+
+  if (!groupData.finalResponses) groupData.finalResponses = {};
+  if (!groupData.finalResponses[qid]) groupData.finalResponses[qid] = {};
+  groupData.finalResponses[qid][currentUser] = text;
+  await saveGroup();
+  showToast('Response saved! ✦', 'success');
+}
+
+async function deleteMyResponse(qid) {
+  if (!groupData.finalResponses || !groupData.finalResponses[qid]) return;
+  delete groupData.finalResponses[qid][currentUser];
+  await saveGroup();
+  showToast('Response removed', 'success');
+}
+// ═══════════════════════════════════════════════════
+// SECTION 5 — FINAL SYNTHESIS
+// ═══════════════════════════════════════════════════
+// Synthesis is a single open card per group member. Each person writes
+// their own full synthesis that links everyone's sketches, articles, artists.
+// We store as synthesisByUser: { "Name": "text", ... }
+
+const SYNTHESIS_PROMPT = `Write your personal final idea for the artwork. Your synthesis must weave together:
+  • Elements from at least two of your groupmates' sketches (name the sketches / their creators)
+  • A key idea from at least one article you read as a group
+  • An approach or technique from at least one artist you studied
+  • How digital technology (from Section 4) could play a role
+
+This is your complete, integrated vision — not a list, but a coherent description of the final piece.`;
+
+function buildSynthesisCards() {
+  const container = document.getElementById('synthesis-cards');
+  if (!container) return;
+  container.innerHTML = `
+    <div class="synthesis-intro-card">
+      <strong>Read before writing:</strong> Scroll through Sections 1–4 and read what your groupmates have written. Then return here and write your synthesis. Each person's card will appear below — yours is highlighted.
+    </div>
+    <div id="synthesis-list"></div>
+  `;
+}
+
+function renderSynthesisCards() {
+  const list = document.getElementById('synthesis-list');
+  if (!list) return;
+  const byUser = groupData.synthesisByUser || {};
+
+  // Collect all known names: everyone who has a synthesis + current user
+  const names = new Set(Object.keys(byUser));
+  names.add(currentUser);
+  const nameArr = Array.from(names);
+
+  list.innerHTML = '';
+  nameArr.forEach(name => {
+    const isMine = name === currentUser;
+    const text = byUser[name] || '';
+    const card = document.createElement('div');
+    card.className = `synthesis-person-card${isMine ? ' is-mine' : ''}`;
+    card.id = `scard-${name.replace(/\s+/g,'_')}`;
+
+    card.innerHTML = `
+      <div class="synthesis-person-name">${escHtml(name)}</div>
+      <div class="synthesis-person-label">${isMine ? '✏ Your synthesis' : 'Group member'}</div>
+      ${isMine ? `
+        <div class="synthesis-my-section">
+          <p style="color:var(--muted);font-size:0.82rem;line-height:1.65;margin-bottom:0.25rem;">${SYNTHESIS_PROMPT.replace(/\n/g,'<br>').replace(/  /g,'&nbsp;&nbsp;')}</p>
+          <textarea class="synthesis-textarea" id="synthesis-txt" placeholder="Write your complete final idea here...">${escHtml(text)}</textarea>
+          <div style="display:flex;gap:0.75rem;align-items:center;flex-wrap:wrap;">
+            <button class="synthesis-save-btn" onclick="saveSynthesisResponse()">Save My Synthesis</button>
+            ${text ? `<button class="synthesis-remove-btn" onclick="deleteSynthesisResponse()">✕ Remove</button>` : ''}
+          </div>
+        </div>
+      ` : `
+        <div class="synthesis-text-display ${text ? '' : 'empty-display'}">${text ? escHtml(text) : `${escHtml(name)} hasn't written their synthesis yet.`}</div>
+      `}
+    `;
+    list.appendChild(card);
+  });
+}
+
+async function saveSynthesisResponse() {
+  const txt = document.getElementById('synthesis-txt');
+  if (!txt) return;
+  const text = txt.value.trim();
+  if (!text) { showToast('Please write your synthesis first!', 'error'); return; }
+  if (!groupData.synthesisByUser) groupData.synthesisByUser = {};
+  groupData.synthesisByUser[currentUser] = text;
+  await saveGroup();
+  showToast('Synthesis saved! ✦', 'success');
+}
+
+async function deleteSynthesisResponse() {
+  if (!groupData.synthesisByUser) return;
+  delete groupData.synthesisByUser[currentUser];
+  await saveGroup();
+  showToast('Synthesis removed', 'success');
+}
+
+// ═══════════════════════════════════════════════════
+// SECTION 6 — FINAL OUTCOME
+// ═══════════════════════════════════════════════════
+// Outcome data shape:
+// groupData.outcome = {
+//   commonThreads:   { text, editedBy, editedAt },
+//   sharedConcept:   { text, editedBy, editedAt },
+//   renderingMethod: { text, editedBy, editedAt },
+//   digitalRole:     { text, editedBy, editedAt },
+//   agreed:          { [userName]: true }   — who has agreed to the plan
+// }
+
+const OUTCOME_FIELDS = [
+  {
+    id: 'commonThreads',
+    title: 'COMMON THREADS',
+    desc: 'What ideas, images, materials, or approaches appear across multiple people\'s final synthesis ideas? List the recurring elements your group identified through discussion — these are the building blocks of your final artwork.',
+    placeholder: 'e.g. Several syntheses mentioned layered photography, the idea of hidden vs. visible reality, and the use of digital projection...'
+  },
+  {
+    id: 'sharedConcept',
+    title: 'THE SHARED CONCEPT',
+    desc: 'Based on the common threads, write a single agreed-upon concept statement for your final artwork. This should reflect the collective thinking of the group — not just one person\'s vision. Reference the sketches, artists, and articles that most influenced this decision.',
+    placeholder: 'e.g. Our final artwork will explore the tension between curated digital identity and physical reality, drawing from...'
+  },
+  {
+    id: 'renderingMethod',
+    title: 'HOW WILL IT BE MADE?',
+    desc: 'Decide together: what is the final medium, format, and process for making this artwork? Be specific — what materials, tools, steps, and roles will each person take? How do these decisions connect to the artists you studied and the articles you read?',
+    placeholder: 'e.g. We will create a triptych using... Person A will handle... Person B will...'
+  },
+  {
+    id: 'digitalRole',
+    title: 'ROLE OF DIGITAL TECHNOLOGY',
+    desc: 'How will digital technology be used in creating or presenting the final artwork? Reference the digital technologies discussion from Section 4 and decide together which tools or processes your group will actually use.',
+    placeholder: 'e.g. We will use Photoshop to layer images, project them using... and document the process by...'
+  }
+];
+
+function buildOutcomeSection() {
+  const container = document.getElementById('outcome-container');
+  if (!container) return;
+
+  container.innerHTML = `
+    <div class="outcome-decision-banner">
+      <h3>GROUP DISCUSSION REQUIRED</h3>
+      <p>Before filling in this section, talk through everyone's final synthesis ideas together as a group.<br>
+      Find the overlaps. Debate the differences. Then collectively decide — and record your decisions below.<br>
+      Any group member can edit any field. The last person to save a field is shown as the editor.</p>
+    </div>
+    ${OUTCOME_FIELDS.map(f => `
+      <div class="outcome-discussion-card" id="ocard-${f.id}">
+        <div class="outcome-q-label">Section 6 · Final Outcome</div>
+        <div class="outcome-q-title">${f.title}</div>
+        <div class="outcome-q-desc">${f.desc}</div>
+        <div class="outcome-common-display empty" id="odisplay-${f.id}">
+          <p>No group decision recorded yet.</p>
+        </div>
+        <div class="outcome-input-row">
+          <div class="outcome-editor-label">
+            ✎ Edit this field
+            <span class="last-edit" id="oeditor-${f.id}"></span>
+          </div>
+          <textarea class="outcome-textarea" id="otxt-${f.id}" placeholder="${f.placeholder}"></textarea>
+          <button class="outcome-save-btn" onclick="saveOutcomeField('${f.id}')">Save Group Decision</button>
+        </div>
+      </div>
+    `).join('')}
+    <div class="outcome-discussion-card" id="ocard-agreed" style="border-color:rgba(48,209,88,0.25);">
+      <div class="outcome-q-label">Section 6 · Final Outcome</div>
+      <div class="outcome-q-title">GROUP AGREEMENT</div>
+      <div class="outcome-q-desc">Once your group is happy with all the decisions above, each person marks that they agree with the final plan. Agreement does not lock the fields — you can always keep refining.</div>
+      <div class="outcome-votes-row" id="oagreed-chips"></div>
+      <div style="margin-top:1rem;">
+        <button class="outcome-save-btn" id="agree-btn" onclick="toggleAgreement()">✓ I Agree With This Plan</button>
+      </div>
+    </div>
+  `;
+}
+
+function renderOutcomeSection() {
+  const outcome = groupData.outcome || {};
+
+  OUTCOME_FIELDS.forEach(f => {
+    const data = outcome[f.id] || {};
+    const display = document.getElementById(`odisplay-${f.id}`);
+    const txt = document.getElementById(`otxt-${f.id}`);
+    const editor = document.getElementById(`oeditor-${f.id}`);
+    if (!display) return;
+
+    if (data.text) {
+      display.classList.remove('empty');
+      display.innerHTML = `<p>${escHtml(data.text)}</p>`;
+    } else {
+      display.classList.add('empty');
+      display.innerHTML = `<p>No group decision recorded yet.</p>`;
+    }
+
+    if (editor) {
+      editor.textContent = data.editedBy ? `— last edited by ${data.editedBy}` : '';
+    }
+
+    if (txt && document.activeElement !== txt) {
+      txt.value = data.text || '';
+    }
+  });
+
+  // Agreement chips
+  const agreed = outcome.agreed || {};
+  const chips = document.getElementById('oagreed-chips');
+  const agreeBtn = document.getElementById('agree-btn');
+  if (chips) {
+    const entries = Object.entries(agreed).filter(([,v]) => v);
+    chips.innerHTML = entries.length === 0
+      ? `<span style="color:var(--muted);font-size:0.85rem;font-style:italic;">No one has agreed yet.</span>`
+      : entries.map(([name]) => `<span class="outcome-vote-chip">✓ ${escHtml(name)}</span>`).join('');
+  }
+  if (agreeBtn) {
+    const iAgreed = agreed[currentUser];
+    agreeBtn.textContent = iAgreed ? '✓ I Agree (click to withdraw)' : '✓ I Agree With This Plan';
+    agreeBtn.style.background = iAgreed ? 'rgba(48,209,88,0.25)' : 'rgba(48,209,88,0.1)';
+  }
+}
+
+async function saveOutcomeField(fieldId) {
+  const txt = document.getElementById(`otxt-${fieldId}`);
+  if (!txt) return;
+  const text = txt.value.trim();
+  if (!text) { showToast('Please write something first!', 'error'); return; }
+  if (!groupData.outcome) groupData.outcome = {};
+  groupData.outcome[fieldId] = { text, editedBy: currentUser, editedAt: Date.now() };
+  await saveGroup();
+  showToast('Group decision saved! ✦', 'success');
+}
+
+async function toggleAgreement() {
+  if (!groupData.outcome) groupData.outcome = {};
+  if (!groupData.outcome.agreed) groupData.outcome.agreed = {};
+  const current = groupData.outcome.agreed[currentUser];
+  groupData.outcome.agreed[currentUser] = !current;
+  await saveGroup();
+  showToast(current ? 'Agreement withdrawn' : 'You agreed to the plan! ✦', 'success');
+}
+
+// ═══════════════════════════════════════════════════
+// PDF EXPORT
+// ═══════════════════════════════════════════════════
+async function exportPDF() {
+  const btn = document.getElementById('export-btn');
+  btn.disabled = true;
+  btn.textContent = '⏳ Generating…';
+  showToast('Building PDF…', 'success');
+
+  try {
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    const pw = 210, ph = 297;
+    const ml = 18, mr = 18, mt = 20;
+    const cw = pw - ml - mr;
+    let y = mt;
+    let pageNum = 1;
+
+    const colors = {
+      bg: [10, 10, 15],
+      surface: [17, 17, 24],
+      surface2: [26, 26, 38],
+      text: [240, 240, 248],
+      muted: [160, 160, 180],
+      accent1: [255, 45, 85],
+      accent2: [255, 107, 0],
+      accent3: [255, 214, 10],
+      accent4: [48, 209, 88],
+      accent5: [10, 132, 255],
+      accent6: [94, 92, 230],
+      accent7: [191, 90, 242],
+    };
+
+    const rainbow = [colors.accent1, colors.accent2, colors.accent3, colors.accent4, colors.accent5, colors.accent6, colors.accent7];
+
+    function newPage() {
+      doc.addPage();
+      pageNum++;
+      y = mt;
+      // Fill black background on every page
+      doc.setFillColor(...colors.bg);
+      doc.rect(0, 0, pw, ph, 'F');
+      // Draw rainbow top bar
+      const segW = pw / 7;
+      rainbow.forEach((c, i) => {
+        doc.setFillColor(...c);
+        doc.rect(i * segW, 0, segW + 0.5, 2, 'F');
+      });
+    }
+
+    // Bottom margin — leave space for footer
+    const bottomY = ph - 16;
+
+    function checkY(needed = 10) {
+      if (y + needed > bottomY) newPage();
+    }
+
+    // Accurate line height: jsPDF uses 1pt ≈ 0.3528mm; we add 20% leading
+    function lineH(size) { return size * 0.3528 * 1.35; }
+
+    function drawRainbowBar(yPos, h = 1) {
+      const segW = cw / 7;
+      rainbow.forEach((c, i) => {
+        doc.setFillColor(...c);
+        doc.rect(ml + i * segW, yPos, segW + 0.1, h, 'F');
+      });
+    }
+
+    // Write wrapped text, page-breaking line by line. Returns total height used.
+    function writeText(text, x, yPos, opts = {}) {
+      const { size = 10, color = colors.text, bold = false, maxWidth = cw } = opts;
+      doc.setFontSize(size);
+      doc.setFont('helvetica', bold ? 'bold' : 'normal');
+      doc.setTextColor(...color);
+      const lines = doc.splitTextToSize(String(text || ''), maxWidth);
+      const lh = lineH(size);
+      let totalH = 0;
+      lines.forEach(line => {
+        if (yPos + lh > bottomY) {
+          newPage();
+          yPos = y;
+        }
+        doc.text(line, x, yPos);
+        yPos += lh;
+        totalH += lh;
+      });
+      y = yPos;
+      return totalH;
+    }
+
+    function sectionHeader(title, num, accentColor) {
+      checkY(28);
+      doc.setFontSize(36);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(...accentColor.map(v => Math.min(255, v + 30)));
+      doc.text(num, ml, y + 10);
+      doc.setFontSize(16);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(...accentColor);
+      doc.text(title, ml + 18, y + 10);
+      y += 14;
+      doc.setDrawColor(...accentColor);
+      doc.setLineWidth(0.8);
+      doc.line(ml, y, ml + cw, y);
+      y += 7;
+    }
+
+    // Draw a labelled text block that page-breaks safely line by line.
+    // Header pill + description + per-person response cards.
+    function questionBlock(qTitle, qDesc, responses, accentColor) {
+      checkY(22);
+      // Title pill
+      doc.setFillColor(accentColor[0], accentColor[1], accentColor[2]);
+      doc.setDrawColor(...accentColor);
+      doc.setLineWidth(0.4);
+      doc.roundedRect(ml, y, cw, 7, 1.5, 1.5, 'S');
+      doc.setFontSize(9);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(...accentColor);
+      doc.text(qTitle, ml + 3, y + 4.8);
+      y += 9;
+
+      // Description — line by line with page breaks
+      doc.setFontSize(8);
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(...colors.muted);
+      const descLines = doc.splitTextToSize(String(qDesc || ''), cw);
+      const descLh = lineH(8);
+      descLines.forEach(line => {
+        checkY(descLh + 1);
+        doc.text(line, ml, y);
+        y += descLh;
+      });
+      y += 4;
+
+      // Responses
+      const entries = Object.entries(responses);
+      if (entries.length === 0) {
+        checkY(8);
+        doc.setFontSize(8);
+        doc.setFont('helvetica', 'italic');
+        doc.setTextColor(...colors.muted);
+        doc.text('No responses yet.', ml + 4, y);
+        y += 8;
+      } else {
+        entries.forEach(([name, text]) => {
+          const respLines = doc.splitTextToSize(String(text || ''), cw - 8);
+          const respLh = lineH(8.5);
+          const nameLh = lineH(7);
+          // Estimate total card height, but we'll draw header then flow text
+          const headerH = 6;
+          const neededH = headerH + nameLh + respLines.length * respLh + 4;
+          // If the whole card fits, draw it as a block; otherwise split across pages
+          if (y + neededH <= bottomY) {
+            const cardH = neededH;
+            doc.setFillColor(...colors.surface2);
+            doc.roundedRect(ml, y, cw, cardH, 1.5, 1.5, 'F');
+            doc.setDrawColor(...accentColor);
+            doc.setLineWidth(0.3);
+            doc.line(ml + 1.5, y + 2, ml + 1.5, y + cardH - 2);
+            doc.setFontSize(7);
+            doc.setFont('helvetica', 'bold');
+            doc.setTextColor(...accentColor);
+            doc.text(name.toUpperCase(), ml + 5, y + nameLh + 1);
+            doc.setFontSize(8.5);
+            doc.setFont('helvetica', 'normal');
+            doc.setTextColor(...colors.text);
+            let ty = y + nameLh + 1 + respLh;
+            respLines.forEach(line => { doc.text(line, ml + 5, ty); ty += respLh; });
+            y += cardH + 3;
+          } else {
+            // Draw name header then flow text line by line with page breaks
+            checkY(nameLh + respLh + 4);
+            doc.setFillColor(...colors.surface2);
+            doc.roundedRect(ml, y, cw, nameLh + 3, 1.5, 1.5, 'F');
+            doc.setDrawColor(...accentColor);
+            doc.setLineWidth(0.3);
+            doc.setFontSize(7);
+            doc.setFont('helvetica', 'bold');
+            doc.setTextColor(...accentColor);
+            doc.text(name.toUpperCase(), ml + 5, y + nameLh);
+            y += nameLh + 4;
+            doc.setFontSize(8.5);
+            doc.setFont('helvetica', 'normal');
+            doc.setTextColor(...colors.text);
+            respLines.forEach(line => {
+              checkY(respLh + 1);
+              doc.text(line, ml + 5, y);
+              y += respLh;
+            });
+            y += 4;
+          }
+        });
+      }
+      y += 5;
+    }
+
+    // ── Cover page ──
+    doc.setFillColor(...colors.bg);
+    doc.rect(0, 0, pw, ph, 'F');
+    drawRainbowBar(0, 3);
+
+    doc.setFontSize(72);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(...colors.text);
+    doc.text('REALITY', pw / 2, 90, { align: 'center' });
+
+    doc.setFontSize(11);
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(...colors.muted);
+    doc.text('Collaborative Artwork Development', pw / 2, 105, { align: 'center' });
+    doc.text(`Group ${currentGroup}`, pw / 2, 113, { align: 'center' });
+    doc.text(`Exported: ${new Date().toLocaleDateString('en-US', { year:'numeric', month:'long', day:'numeric' })}`, pw / 2, 121, { align: 'center' });
+
+    drawRainbowBar(ph - 3, 3);
+
+    // ── Section 1: Sketches ──
+    newPage();
+    sectionHeader('SKETCH IDEAS', '01', colors.accent1);
+
+    const sketches = groupData.sketches || [];
+    if (sketches.length === 0) {
+      writeText('No sketches uploaded yet.', ml, y, { color: colors.muted });
+      y += 4;
+    } else {
+      for (let i = 0; i < sketches.length; i++) {
+        const sk = sketches[i];
+        checkY(20);
+        // Sketch header bar
+        doc.setFillColor(...colors.surface);
+        doc.roundedRect(ml, y, cw, 8, 1.5, 1.5, 'F');
+        doc.setFontSize(11);
+        doc.setFont('helvetica', 'bold');
+        doc.setTextColor(...colors.accent5);
+        doc.text(`SKETCH ${String(i+1).padStart(2,'0')}`, ml + 3, y + 5.5);
+        doc.setFontSize(8);
+        doc.setFont('helvetica', 'normal');
+        doc.setTextColor(...colors.muted);
+        doc.text(`by ${sk.uploader}`, ml + cw - 3, y + 5.5, { align: 'right' });
+        y += 10;
+
+        // Image
+        try {
+          const imgData = `data:image/jpeg;base64,${sk.base64}`;
+          const tmpImg = new Image();
+          await new Promise(res => { tmpImg.onload = res; tmpImg.onerror = res; tmpImg.src = imgData; });
+          const aspect = tmpImg.naturalWidth / tmpImg.naturalHeight;
+          const imgW = Math.min(cw, 100);
+          const imgH = imgW / aspect;
+          checkY(imgH + 5);
+          doc.addImage(imgData, 'JPEG', ml + (cw - imgW) / 2, y, imgW, imgH);
+          y += imgH + 5;
+        } catch(e) { /* skip */ }
+
+        // Description
+        if (sk.description) {
+          checkY(8);
+          doc.setFontSize(8.5);
+          doc.setFont('helvetica', 'normal');
+          doc.setTextColor(...colors.text);
+          const dLines = doc.splitTextToSize(sk.description, cw);
+          const dLh = lineH(8.5);
+          dLines.forEach(line => { checkY(dLh + 1); doc.text(line, ml, y); y += dLh; });
+          y += 3;
+        }
+
+        // Likes
+        if (sk.likes && sk.likes.length > 0) {
+          checkY(8);
+          doc.setFontSize(7);
+          doc.setFont('helvetica', 'bold');
+          doc.setTextColor(...colors.accent3);
+          doc.text('WHAT PEOPLE LOVED:', ml, y);
+          y += lineH(7) + 1;
+          const liLh = lineH(8);
+          sk.likes.forEach(l => {
+            const txt = `• ${l.text}  — ${l.author}`;
+            const liLines = doc.splitTextToSize(txt, cw - 4);
+            liLines.forEach(line => {
+              checkY(liLh + 1);
+              doc.setFontSize(8);
+              doc.setFont('helvetica', 'normal');
+              doc.setTextColor(...colors.muted);
+              doc.text(line, ml + 3, y);
+              y += liLh;
+            });
+          });
+          y += 2;
+        }
+
+        // Divider
+        checkY(6);
+        doc.setDrawColor(40, 40, 60);
+        doc.setLineWidth(0.3);
+        doc.line(ml, y + 2, ml + cw, y + 2);
+        y += 8;
+      }
+    }
+
+    // ── Section 2: What We Love ──
+    newPage();
+    sectionHeader('WHAT WE LOVE', '02', colors.accent3);
+
+    const withLikes = sketches.filter(sk => sk.likes && sk.likes.length > 0);
+    if (withLikes.length === 0) {
+      writeText('No likes recorded yet.', ml, y, { color: colors.muted });
+    } else {
+      withLikes.forEach((sk, i) => {
+        const idx = sketches.indexOf(sk);
+        const sideColor = rainbow[i % 7];
+        checkY(16);
+        const startY = y;
+
+        // Title
+        doc.setFontSize(10);
+        doc.setFont('helvetica', 'bold');
+        doc.setTextColor(...colors.text);
+        checkY(lineH(10) + 2);
+        doc.text(`SKETCH ${String(idx+1).padStart(2,'0')} — ${sk.uploader}`, ml + 6, y + lineH(10));
+        y += lineH(10) + 3;
+
+        // Description
+        if (sk.description) {
+          const dLines = doc.splitTextToSize(sk.description, cw - 10);
+          const dLh = lineH(8);
+          dLines.forEach(line => { checkY(dLh + 1); doc.setFontSize(8); doc.setFont('helvetica', 'normal'); doc.setTextColor(...colors.muted); doc.text(line, ml + 6, y); y += dLh; });
+          y += 2;
+        }
+
+        // Likes
+        const liLh = lineH(8.5);
+        sk.likes.forEach(l => {
+          const liLines = doc.splitTextToSize(`• ${l.text}  — ${l.author}`, cw - 10);
+          liLines.forEach(line => {
+            checkY(liLh + 1);
+            doc.setFontSize(8.5);
+            doc.setFont('helvetica', 'normal');
+            doc.setTextColor(...colors.text);
+            doc.text(line, ml + 6, y);
+            y += liLh;
+          });
+        });
+        y += 6;
+
+        // Draw left side accent (after we know full height)
+        doc.setFillColor(...sideColor);
+        doc.rect(ml, startY - 1, 2, y - startY, 'F');
+      });
+    }
+
+    // ── Section 3: Combining Ideas ──
+    newPage();
+    sectionHeader('COMBINING IDEAS', '03', colors.accent5);
+
+    const cr = groupData.combineResponses || {};
+    COMBINE_QUESTIONS.forEach((item, qi) => {
+      questionBlock(item.q, item.desc, cr[item.id] || {}, rainbow[qi % 7]);
+    });
+
+    // ── Section 4: Final Concept ──
+    newPage();
+    sectionHeader('FINAL CONCEPT', '04', colors.accent7);
+
+    const fr = groupData.finalResponses || {};
+    FINAL_QUESTIONS.forEach((item, qi) => {
+      questionBlock(item.q, item.desc, fr[item.id] || {}, rainbow[qi % 7]);
+    });
+
+    // ── Section 5: Final Synthesis ──
+    newPage();
+    sectionHeader('FINAL SYNTHESIS', '05', colors.accent3);
+
+    const synthData = groupData.synthesisByUser || {};
+    const synthEntries = Object.entries(synthData);
+    if (synthEntries.length === 0) {
+      writeText('No syntheses written yet.', ml, y, { color: colors.muted });
+    } else {
+      synthEntries.forEach(([name, text]) => {
+        const synthLines = doc.splitTextToSize(String(text || ''), cw - 8);
+        const synthLh = lineH(9);
+        const nameLh = lineH(13);
+        const labelLh = lineH(7);
+        // Header block (name + label)
+        checkY(nameLh + labelLh + 4);
+        drawRainbowBar(y, 1.5);
+        y += 3;
+        doc.setFontSize(13);
+        doc.setFont('helvetica', 'bold');
+        doc.setTextColor(...colors.accent3);
+        doc.text(name, ml + 4, y + nameLh);
+        y += nameLh + 2;
+        doc.setFontSize(7);
+        doc.setFont('helvetica', 'normal');
+        doc.setTextColor(...colors.muted);
+        doc.text('FINAL SYNTHESIS', ml + 4, y);
+        y += labelLh + 3;
+        // Text body — line by line
+        doc.setFontSize(9);
+        doc.setFont('helvetica', 'normal');
+        doc.setTextColor(...colors.text);
+        synthLines.forEach(line => {
+          checkY(synthLh + 1);
+          doc.text(line, ml + 4, y);
+          y += synthLh;
+        });
+        y += 8;
+        doc.setDrawColor(40, 40, 60);
+        doc.setLineWidth(0.3);
+        checkY(4);
+        doc.line(ml, y, ml + cw, y);
+        y += 6;
+      });
+    }
+
+    // ── Section 6: Final Outcome ──
+    newPage();
+    sectionHeader('FINAL OUTCOME', '06', colors.accent4);
+
+    const outcome = groupData.outcome || {};
+
+    // Banner
+    checkY(18);
+    doc.setFillColor(10, 40, 20);
+    doc.roundedRect(ml, y, cw, 16, 2, 2, 'F');
+    doc.setDrawColor(...colors.accent4);
+    doc.setLineWidth(0.5);
+    doc.roundedRect(ml, y, cw, 16, 2, 2, 'S');
+    doc.setFontSize(9);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(...colors.accent4);
+    doc.text('GROUP COLLABORATIVE DECISIONS', pw / 2, y + 7, { align: 'center' });
+    doc.setFontSize(7.5);
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(...colors.muted);
+    doc.text('Decisions made together through group discussion', pw / 2, y + 13, { align: 'center' });
+    y += 20;
+
+    OUTCOME_FIELDS.forEach((f, fi) => {
+      const data = outcome[f.id] || {};
+      const accentColor = rainbow[fi % 7];
+
+      // Field header pill
+      checkY(12);
+      doc.setFillColor(...colors.surface);
+      doc.roundedRect(ml, y, cw, 7, 1.5, 1.5, 'F');
+      doc.setDrawColor(...accentColor);
+      doc.setLineWidth(0.4);
+      doc.roundedRect(ml, y, cw, 7, 1.5, 1.5, 'S');
+      doc.setFontSize(9);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(...accentColor);
+      doc.text(f.title, ml + 3, y + 4.8);
+      if (data.editedBy) {
+        doc.setFontSize(6.5);
+        doc.setFont('helvetica', 'normal');
+        doc.setTextColor(...colors.muted);
+        doc.text(`edited by ${data.editedBy}`, ml + cw - 3, y + 4.8, { align: 'right' });
+      }
+      y += 10;
+
+      if (data.text) {
+        const fieldLines = doc.splitTextToSize(data.text, cw - 8);
+        const fieldLh = lineH(8.5);
+        // Left accent bar start
+        const barStartY = y;
+        doc.setFontSize(8.5);
+        doc.setFont('helvetica', 'normal');
+        doc.setTextColor(...colors.text);
+        fieldLines.forEach(line => {
+          checkY(fieldLh + 1);
+          doc.text(line, ml + 6, y);
+          y += fieldLh;
+        });
+        // Draw left accent after text is placed
+        doc.setFillColor(...accentColor);
+        doc.rect(ml, barStartY - 1, 2, y - barStartY + 2, 'F');
+        y += 4;
+      } else {
+        checkY(8);
+        doc.setFontSize(8);
+        doc.setFont('helvetica', 'italic');
+        doc.setTextColor(...colors.muted);
+        doc.text('No decision recorded yet.', ml + 4, y);
+        y += 8;
+      }
+      y += 4;
+    });
+
+    // Agreement section
+    const agreed = outcome.agreed || {};
+    const agreedNames = Object.entries(agreed).filter(([,v]) => v).map(([n]) => n);
+    checkY(18);
+    doc.setFillColor(10, 40, 20);
+    doc.roundedRect(ml, y, cw, 10, 2, 2, 'F');
+    doc.setDrawColor(...colors.accent4);
+    doc.setLineWidth(0.5);
+    doc.roundedRect(ml, y, cw, 10, 2, 2, 'S');
+    doc.setFontSize(9);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(...colors.accent4);
+    doc.text('GROUP AGREEMENT', ml + 4, y + 7);
+    y += 14;
+
+    if (agreedNames.length === 0) {
+      checkY(8);
+      doc.setFontSize(8);
+      doc.setFont('helvetica', 'italic');
+      doc.setTextColor(...colors.muted);
+      doc.text('No group members have agreed yet.', ml + 4, y);
+      y += 8;
+    } else {
+      let cx = ml + 4;
+      agreedNames.forEach(name => {
+        doc.setFontSize(7);
+        const chipW = doc.getStringUnitWidth(`✓ ${name}`) * 7 / doc.internal.scaleFactor + 8;
+        if (cx + chipW > ml + cw - 4) {
+          cx = ml + 4;
+          checkY(9);
+          y += 9;
+        }
+        doc.setFillColor(20, 60, 30);
+        doc.setDrawColor(...colors.accent4);
+        doc.setLineWidth(0.3);
+        doc.roundedRect(cx, y - 5, chipW, 7, 1, 1, 'FD');
+        doc.setFont('helvetica', 'bold');
+        doc.setTextColor(...colors.accent4);
+        doc.text(`✓ ${name}`, cx + 3, y);
+        cx += chipW + 3;
+      });
+      y += 8;
+    }
+
+    // ── Footer on all pages (page numbers) ──
+    const totalPages = doc.getNumberOfPages();
+    for (let p = 1; p <= totalPages; p++) {
+      doc.setPage(p);
+      doc.setFontSize(7);
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(...colors.muted);
+      doc.text(`REALITY — Group ${currentGroup}  ·  Page ${p} of ${totalPages}`, pw / 2, ph - 6, { align: 'center' });
+    }
+
+    doc.save(`REALITY_Group${currentGroup}_${new Date().toISOString().slice(0,10)}.pdf`);
+    showToast('PDF exported! ✦', 'success');
+  } catch(e) {
+    console.error(e);
+    showToast('PDF error: ' + e.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '⬇ Export PDF';
+  }
+}
+
+// ═══════════════════════════════════════════════════
+// ACTIONS
+// ═══════════════════════════════════════════════════
+async function saveDescription(id, value) {
+  const sk = (groupData.sketches || []).find(s => s.id === id);
+  if (!sk || sk.uploader !== currentUser) return;
+  sk.description = value;
+  await saveGroup();
+}
+
+async function saveDescriptionBtn(id, btn) {
+  const ta = btn.previousElementSibling;
+  await saveDescription(id, ta.value);
+  showToast('Description saved!', 'success');
+}
+
+async function addLike(sketchId) {
+  const input = document.getElementById(`like-input-${sketchId}`);
+  const text = input.value.trim();
+  if (!text) return;
+
+  const sk = (groupData.sketches || []).find(s => s.id === sketchId);
+  if (!sk) return;
+  if (!sk.likes) sk.likes = [];
+  sk.likes.push({ author: currentUser, text });
+  input.value = '';
+  await saveGroup();
+  showToast('Liked! ✦', 'success');
+}
+
+async function deleteSketch(id) {
+  if (!confirm('Delete this sketch?')) return;
+  groupData.sketches = (groupData.sketches || []).filter(s => s.id !== id);
+  await saveGroup();
+  showToast('Sketch removed', 'success');
+}
+
+// ═══════════════════════════════════════════════════
+// RESET
+// ═══════════════════════════════════════════════════
+function openResetModal() {
+  document.getElementById('reset-group-label').textContent = `Group ${currentGroup}`;
+  document.getElementById('reset-pw-hint').textContent = `group${currentGroup}`;
+  document.getElementById('reset-pw-input').value = '';
+  document.getElementById('reset-modal').classList.add('open');
+}
+
+function closeResetModal() {
+  document.getElementById('reset-modal').classList.remove('open');
+}
+
+async function confirmReset() {
+  const pw = document.getElementById('reset-pw-input').value.trim();
+  if (pw !== `group${currentGroup}`) {
+    showToast('Wrong password!', 'error');
+    return;
+  }
+  groupData = { sketches: [], finalResponses: {} };
+  await saveGroup();
+  closeResetModal();
+  showToast(`Group ${currentGroup} reset!`, 'success');
+}
+
+// ═══════════════════════════════════════════════════
+// UTILS
+// ═══════════════════════════════════════════════════
+function escHtml(str) {
+  return String(str || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+let toastTimer;
+function showToast(msg, type='success') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = `toast ${type} show`;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2500);
+}
+
+// Drag-and-drop on upload zone
+const zone = document.getElementById('upload-zone');
+zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('drag-over'); });
+zone.addEventListener('dragleave', () => zone.classList.remove('drag-over'));
+zone.addEventListener('drop', e => {
+  e.preventDefault();
+  zone.classList.remove('drag-over');
+  const file = e.dataTransfer.files[0];
+  if (file && file.type.startsWith('image/')) {
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    document.getElementById('file-input').files = dt.files;
+    handleFileUpload({ target: { files: dt.files, value: '' }, preventDefault: ()=>{} });
+  }
+});
+
+// Firebase ready check
+document.addEventListener('firebase-ready', () => {
+  const cfg = document.querySelector('script[type="module"]').textContent;
+  if (cfg.includes('PLACEHOLDER') || cfg.includes('your-project-id')) {
+    document.getElementById('config-notice').style.display = 'block';
+  }
+});
+
+document.addEventListener('firebase-error', (e) => {
+  document.getElementById('config-notice').style.display = 'block';
+  document.getElementById('config-notice').innerHTML = `<strong>⚠️ Firebase Error:</strong> ${e.detail}. Add your config to use real-time sync. The app will work in local mode.`;
+});
+
+window.addEventListener('load', () => {
+  if (!window._fbReady) {
+    document.getElementById('config-notice').style.display = 'block';
+  }
+});
+</script>
+
+<!-- AI Disclaimer Footer -->
+<style>
+  #ai-disclaimer {
+    position: relative;
+    z-index: 1;
+    margin-top: 4rem;
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+  }
+
+  .disclaimer-inner {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 2.5rem 2rem;
+    display: flex;
+    gap: 2rem;
+    align-items: flex-start;
+  }
+
+  .disclaimer-icon {
+    font-size: 1.75rem;
+    flex-shrink: 0;
+    color: var(--r3);
+    opacity: 0.7;
+    margin-top: 0.15rem;
+  }
+
+  .disclaimer-label {
+    font-family: var(--font-mono);
+    font-size: 0.65rem;
+    letter-spacing: 0.25em;
+    text-transform: uppercase;
+    color: var(--r3);
+    opacity: 0.8;
+    margin-bottom: 1rem;
+  }
+
+  .disclaimer-body p {
+    color: rgba(240,240,248,0.5);
+    font-size: 0.82rem;
+    line-height: 1.75;
+    margin-bottom: 0.85rem;
+    max-width: 900px;
+  }
+
+  .disclaimer-body p:last-child { margin-bottom: 0; }
+
+  .disclaimer-body strong {
+    color: rgba(240,240,248,0.75);
+    font-weight: 600;
+  }
+
+  @media (max-width: 600px) {
+    .disclaimer-inner { flex-direction: column; gap: 1rem; padding: 2rem 1rem; }
+  }
+</style>
+
+<footer id="ai-disclaimer">
+  <div class="disclaimer-inner">
+    <div class="disclaimer-icon">⚠</div>
+    <div class="disclaimer-body">
+      <div class="disclaimer-label">A Note on AI (Automation)</div>
+      <p>Sarah used AI (automation) to help construct the html to setup this tool by prompting it with details about the idea, the features, the parts, and the framework. Sarah believes that many things should not be automated using AI and that users should be cautious about the <strong>inaccuracies and bias in the system</strong>, <strong>exploitation of workers</strong>, the <strong>environmental impact</strong>, and the <strong>unethical use of the work of people without compensation, consent, or attribution</strong>.</p>
+      <p>While Sarah still struggles with the issues related to how AI (automation) could impact humans and the world, Sarah is experimenting with using it to support education and equity in instances where it does not automate the work of humans that involves learning, creativity, and emotions. In this case, Sarah believes that this tool might help students to streamline the collaboration process and free them up for the fun, creative collaborative learning. However, the actual reality is unknown and <strong>students please share whether this helps or not.</strong></p>
+      <p>And, the possibility of people becoming reliant on the technology is a concern, especially because the design, deployment, and use is in the power of a few individuals (without guardrails or oversight). Sarah worries about this reliance on the technology when those in power make the cost to use it high and <strong>this creates an equity issue.</strong></p>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>
